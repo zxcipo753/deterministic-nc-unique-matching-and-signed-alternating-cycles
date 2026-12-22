@@ -6,25 +6,31 @@
 Pure Python 3 standard library. Run with:
   python3 -I -B -W error verify.py
 
-Checks finite instances (up to 26 vertices) against exact brute-force oracles
-for all core constructions in the paper:
-  1. Catalan/Schroder coefficient bounds and mod-2^b bit-length bounds.
-  2. Division-free Schulz-Newton NC^2 solver modulo 2^b and exact fixed-point
-     Newton-Schulz division.
+Checks finite instances (up to 26 vertices) against exact brute-force oracles,
+separating direct modular algebraic tests from enumeration-assisted / recursive
+simulations of the Section 5 constructions:
+  1. Exact integer Catalan/Schroder bounds and b = 100(n+2)^3 bit-length bounds.
+  2. Division-free Schulz-Newton NC^2 solver modulo 2^b (both F and h*L_h,
+     including a literal b = 100(n+2)^3 test), P2.1 Jacobian inverse sign
+     regression U(F)^{-1} = -(I - J(U(F)+J))^{-1}J, and exact fixed-point
+     Newton-Schulz division using the exact paper round count ceil(log2(2b+4)).
   3. Multivariate zero-diagonal-inverse odd-cut support lemma and unit
      simple-cycle coefficient.
   4. Unpromised weighted and unweighted unique perfect matching (Theorem 1 &
      Corollary 1), including edge cases, opposite-Pfaffian-sign cancellation
-     traps (K4, K6, K_{3,3}, K5+K5+bridge), exhaustive check of ALL simple
-     labeled graphs on n in {0, 2, 4, 6} vertices (32,841 graphs), and random
-     signed weighted stress tests.
+     traps (K4, 6-vertex 13-edge G6_trap, K_{3,3}, K5+K5+bridge), exhaustive
+     check of ALL simple labeled graphs on n in {0, 2, 4, 6} vertices
+     (32,835 graphs), and 800 random signed weighted stress tests.
   5. Signed minimum-mean alternating cycles (Theorem 2 Parts 1-2), reweighting
      reduction, negative L-coefficients, and the 26-vertex Petersen subdivision.
-  6. Parallel constructions (Theorem 2 Part 3 & Theorem 3): 2x2 orientation
-     minors, parallel tight-cut decomposition (balanced splits and simultaneous
-     disjoint residual contraction), blossom closure & balanced UPM interval
-     trees, end-to-end parallel shortest minimum-mean cycle search, and exact
-     closed first-gap counting at a_0 + 2g using integer-scaled tree DP.
+  6. Section 5 constructions (Theorem 2 Part 3 & Theorem 3): 2x2 orientation
+     minors (including all zero/nonzero entries and retained-edge direct flow),
+     tight-cut decomposition and projected-face counterexample check, UPM
+     deletion-based blossom closure & balanced interval trees (including the
+     paper threshold l >= 16 with duplicate off-edges), P1.2 4-vertex witness
+     recovery regression, enumeration-assisted recursive cycle search and
+     integer-scaled closed-endpoint DP, independent loop-link forest check, and
+     a small-order test of the scaled modular (m!)^{m+1} Z pipeline.
 """
 
 from collections import Counter, defaultdict
@@ -210,18 +216,18 @@ def schulz_lift(A, X, n, H, mod):
 
 
 def ns_exact_div(A, d, b):
-    """Exact NC^2 fixed-point Newton-Schulz division A / d (0 <= A < 2^{b-1}, d | A)."""
-    assert A >= 0 and d >= 1 and A < (1 << (b - 1))
+    """Exact NC^2 fixed-point Newton-Schulz division A / d using exact paper schedule K = ceil(log2(2b+4))."""
+    assert A >= 0 and d >= 1 and d < (1 << b) and A < (1 << (b - 1))
     k = d.bit_length()
     B = 2 * b + 8
-    d_fp = d << (B - k)
     y = 1 << B
     two = 2 << B
-    rounds = (2 * b + 4).bit_length() + 1
+    rounds = (2 * b + 3).bit_length()  # Exact ceil(log2(2*b + 4))
     for _ in range(rounds):
-        dy = (d_fp * y) >> B
-        y = (y * (two - dy)) >> B
+        p = (d * y) >> k
+        y = (y * (two - p)) >> B
     shift = B + k
+    assert abs((1 << shift) - d * y) <= (1 << (shift - b - 2))
     return ((A * y) + (1 << (shift - 1))) >> shift
 
 
@@ -311,7 +317,7 @@ def build_K_R(n, mate, A_entries, D, H, mod):
     return K
 
 
-def schulz_newton_F_and_hLh(n, E, M, verify_invariants=False):
+def schulz_newton_F_and_hLh(n, E, M, verify_invariants=False, b_bits_override=None):
     """NC^2 Schulz-Newton solver computing (F mod s^m, h*L_h for h=1..m) mod 2^b."""
     m = n // 2
     if m == 0:
@@ -323,7 +329,7 @@ def schulz_newton_F_and_hLh(n, E, M, verify_invariants=False):
         mate[v] = u
         wm[u] = wm[v] = E[(u, v)]
     A_entries = [(u, v, 2 * w - wm[u] - wm[v]) for (u, v), w in E.items() if mate[u] != v]
-    b_bits = max(128, 12 * (n + 2) ** 2)
+    b_bits = max(128, 12 * (n + 2) ** 2) if b_bits_override is None else b_bits_override
     mod = 1 << b_bits
     half = 1 << (b_bits - 1)
 
@@ -375,7 +381,7 @@ def schulz_newton_F_and_hLh(n, E, M, verify_invariants=False):
                         assert chkU[i][j][0] == exp0 and all(not chkU[i][j][deg] for deg in range(1, H))
         r = H
 
-    # Formula (29): h * L_h = sum_{uv not in M} x_{uv} (F_{h-1})_{uv}
+    # Section 2 identity (eq:hLh): h * L_h = sum_{uv not in M} x_{uv} (F_{h-1})_{uv}
     hLh = {}
     for h in range(1, m + 1):
         acc = {}
@@ -788,10 +794,10 @@ def upm_sequential_tree(E, pairs_subset):
     return ch[0] if len(ch) == 1 else tuple(ch)
 
 
-def upm_balanced_tree(l, off_edges, stats=None):
+def upm_balanced_tree(l, off_edges, stats=None, base_threshold=6):
     """Section 5.2 balanced UPM interval tree construction (P2-4, P2-5)."""
-    E = sorted({tuple(sorted(e)) for e in off_edges})  # P2-5 deduplication
-    if l < 6:
+    E = sorted({tuple(sorted(e)) for e in off_edges})  # Deduplicate parallel off-edges
+    if l < base_threshold:
         return upm_sequential_tree(E, set(range(l)))
     paths, K = upm_all_saturated_paths_and_arrows(l, E)
     once, full = upm_closures(l, paths, K)
@@ -848,8 +854,8 @@ def upm_balanced_tree(l, off_edges, stats=None):
 
     if stats is not None:
         stats["splits"] += 1
-    T_in = subst(upm_balanced_tree(len(in_list), E_in, stats), in_list)
-    T_all = subst(upm_balanced_tree(z + 1, E_out, stats), out_list + [T_in])
+    T_in = subst(upm_balanced_tree(len(in_list), E_in, stats, base_threshold=base_threshold), in_list)
+    T_all = subst(upm_balanced_tree(z + 1, E_out, stats, base_threshold=base_threshold), out_list + [T_in])
     # Verify interval property on EVERY saturated path!
     def check_iv(t):
         if isinstance(t, int):
@@ -1271,15 +1277,30 @@ def run_test_1_bounds():
     for n in range(2, 202, 2):
         m = n // 2
         b = 100 * (n + 2) ** 3
-        bits_L = 2 * math.log2(n) + max(0, m - 1) * math.log2(8 * n)
-        bits_det = math.lgamma(n + 1) / math.log(2)
-        bits_mfac = math.lgamma(m + 1) / math.log(2)
-        bits_Z = m + math.log2(m + 1) + (m + 1) * bits_mfac + m * (math.log2(m * n * n) + m * math.log2(8 * n))
-        assert bits_L < b - 10 and bits_det < b - 10 and bits_Z < b - 10
-    print("[Test 1] Catalan/Schroder coefficient & b=100(n+2)^3 bit-length bounds: PASS (n=2..200)")
+        bound_L = (n * n) * ((8 * n) ** (m - 1))
+        bound_det = math.factorial(n)
+        bound_Z_final = (1 << m) * (math.factorial(m) ** (m + 1)) * bound_det
+        assert bound_L.bit_length() <= b - 1
+        assert bound_det.bit_length() <= b - 1
+        assert bound_Z_final.bit_length() <= b - 1
+    print("[Test 1] Exact integer Catalan/Schroder & b=100(n+2)^3 bit-length bounds: PASS (n=2..200)")
 
 
 def run_test_2_schulz_newton():
+    def check_F_equal(F_sn, F_ref, n, m, b_bits):
+        mod = 1 << b_bits
+        half = 1 << (b_bits - 1)
+        for i in range(n):
+            for j in range(n):
+                for h in range(m):
+                    lifted = {}
+                    for zexp, val in F_sn[i][j][h].items():
+                        if val >= half:
+                            val -= mod
+                        if val != 0:
+                            lifted[zexp] = val
+                    assert lifted == F_ref[h][i][j]
+
     rng = Random(20261223)
     for trial in range(60):
         n = rng.choice((4, 6, 8, 10))
@@ -1288,19 +1309,96 @@ def run_test_2_schulz_newton():
         for e in combinations(range(n), 2):
             if e not in E and rng.random() < 0.6:
                 E[e] = rng.randint(-5, 5)
-        _, hLh_sn, _ = schulz_newton_F_and_hLh(n, E, M, verify_invariants=True)
-        _, hLh_ref = direct_recurrence_F_and_hLh(n, E, M)
+        F_sn, hLh_sn, b_bits = schulz_newton_F_and_hLh(n, E, M, verify_invariants=True)
+        F_ref, hLh_ref = direct_recurrence_F_and_hLh(n, E, M)
         assert hLh_sn == hLh_ref
+        check_F_equal(F_sn, F_ref, n, n // 2, b_bits)
 
+    # Literal paper width b = 100*(n+2)^3 check on n in {4, 6}
+    for n in (4, 6):
+        M = tuple((2 * i, 2 * i + 1) for i in range(n // 2))
+        E = {e: rng.randint(-5, 5) for e in M}
+        for e in combinations(range(n), 2):
+            if e not in E and rng.random() < 0.6:
+                E[e] = rng.randint(-5, 5)
+        b_lit = 100 * (n + 2) ** 3
+        F_sn, hLh_sn, b_used = schulz_newton_F_and_hLh(n, E, M, verify_invariants=True, b_bits_override=b_lit)
+        assert b_used == b_lit
+        F_ref, hLh_ref = direct_recurrence_F_and_hLh(n, E, M)
+        assert hLh_sn == hLh_ref
+        check_F_equal(F_sn, F_ref, n, n // 2, b_lit)
+
+    # P2.1 Jacobian inverse sign regression: U(F)^{-1} = -(I - J*(U(F) + J))^{-1} * J
+    def jacobian_inv_formula(F_sn, n, H, mod, sign_in_neumann):
+        # sign_in_neumann = +1 gives -(I - JE)^{-1}J (correct); -1 gives -(I + JE)^{-1}J (wrong)
+        U = [[s_neg(s_mul(F_sn[i][j], F_sn[i][j], H, mod), H, mod) for j in range(n)] for i in range(n)]
+        J_mat = [[[({0: 1} if (j == (i ^ 1) and d == 0) else {}) for d in range(H)] for j in range(n)] for i in range(n)]
+        E_mat = [[s_add(U[i][j], J_mat[i][j], H, mod) for j in range(n)] for i in range(n)]
+        JE = mat_mul_R(J_mat, E_mat, n, H, mod)
+        if sign_in_neumann == -1:
+            JE = [[s_neg(JE[i][j], H, mod) for j in range(n)] for i in range(n)]
+        # Sum_{t=0}^{H-1} (sign * JE)^t
+        acc = [[[({0: 1} if (i == j and d == 0) else {}) for d in range(H)] for j in range(n)] for i in range(n)]
+        cur = [[[({0: 1} if (i == j and d == 0) else {}) for d in range(H)] for j in range(n)] for i in range(n)]
+        for _ in range(1, H):
+            cur = mat_mul_R(cur, JE, n, H, mod)
+            acc = [[s_add(acc[i][j], cur[i][j], H, mod) for j in range(n)] for i in range(n)]
+        out = mat_mul_R(acc, J_mat, n, H, mod)
+        return U, [[s_neg(out[i][j], H, mod) for j in range(n)] for i in range(n)]
+
+    # Explicit 6-vertex counterexample to wrong plus sign: M={01,23,45}, sole off-edge (0,2)
+    M6 = ((0, 1), (2, 3), (4, 5))
+    E6 = {(0, 1): 0, (2, 3): 0, (4, 5): 0, (0, 2): 0}
+    F6, _, b6 = schulz_newton_F_and_hLh(6, E6, M6, verify_invariants=True)
+    mod6 = 1 << b6
+    U6, U6_inv_ok = jacobian_inv_formula(F6, 6, 3, mod6, +1)
+    _, U6_inv_bad = jacobian_inv_formula(F6, 6, 3, mod6, -1)
+    assert U6_inv_ok[0][2][2] == {0: 1}
+    assert U6_inv_bad[0][2][2] == {0: mod6 - 1}
+    prod_ok = mat_mul_R(U6, U6_inv_ok, 6, 3, mod6)
+    for i in range(6):
+        for j in range(6):
+            exp0 = {0: 1} if i == j else {}
+            assert prod_ok[i][j][0] == exp0 and all(not prod_ok[i][j][d] for d in range(1, 3))
+    # Plus 10 random weighted graphs checking U * (-(I - JE)^{-1}J) = I mod s^m
+    for _ in range(10):
+        n = rng.choice((4, 6))
+        M = tuple((2 * i, 2 * i + 1) for i in range(n // 2))
+        E = {e: rng.randint(-3, 3) for e in M}
+        for e in combinations(range(n), 2):
+            if e not in E and rng.random() < 0.6:
+                E[e] = rng.randint(-3, 3)
+        F_sn, _, b_bits = schulz_newton_F_and_hLh(n, E, M)
+        mod = 1 << b_bits
+        U, Uinv = jacobian_inv_formula(F_sn, n, n // 2, mod, +1)
+        chk = mat_mul_R(U, Uinv, n, n // 2, mod)
+        for i in range(n):
+            for j in range(n):
+                exp0 = {0: 1} if i == j else {}
+                assert chk[i][j][0] == exp0 and all(not chk[i][j][d] for d in range(1, n // 2))
+
+    # Exact paper-schedule fixed-point division: exhaustive b=1..10 + boundary tests at b=64, 128
+    div_checked = 0
+    for b in range(1, 11):
+        for d in range(1, 1 << b):
+            for A in range(0, 1 << (b - 1), d):
+                assert ns_exact_div(A, d, b) == A // d
+                div_checked += 1
     for b in (64, 128):
-        for d in (1, 2, 3, 5, 7, 16, 120, 720, (1 << 25) + 99991):
-            for q in (0, 1, 2, 37, (1 << (b - 2)) // d):
-                assert ns_exact_div(q * d, d, b) == q
-    print("[Test 2] Schulz-Newton NC^2 mod 2^b & fixed-point division: PASS (60 weighted graphs + exact div)")
+        for d in (1, 2, 3, 5, 7, 15, 16, 17, 120, 720, (1 << 25) + 99991, (1 << (b - 1)) - 1, (1 << b) - 1):
+            for q in (0, 1, 2, 37, ((1 << (b - 1)) - 1) // d):
+                if q * d < (1 << (b - 1)):
+                    assert ns_exact_div(q * d, d, b) == q
+                    div_checked += 1
+    print(
+        f"[Test 2] Schulz-Newton NC^2 mod 2^b (F & hL_h, literal b=100(n+2)^3, P2.1 J-inv sign) "
+        f"& exact-schedule div: PASS (60+2 weighted graphs, 11 J-inv checks, {div_checked} divisions)"
+    )
 
 
 def run_test_3_odd_cut_support():
     rng = Random(314159)
+    graphs_tested = 0
     monomials_checked = 0
     cycles_checked = 0
     for trial in range(80):
@@ -1309,6 +1407,7 @@ def run_test_3_odd_cut_support():
         off = [e for e in combinations(range(n), 2) if e[0] ^ e[1] != 1 and rng.random() < 0.5]
         if not off:
             continue
+        graphs_tested += 1
         L, _, _ = multivariate_series(n, off, n // 2)
         # All tight odd cuts S (containing exactly one matched edge)
         cuts = [
@@ -1334,7 +1433,7 @@ def run_test_3_odd_cut_support():
             mon = tuple(sorted(off_idx[e] for e in oe))
             assert L[d].get(mon, 0) == 1
             cycles_checked += 1
-    print(f"[Test 3] Multivariate odd-cut support & unit cycle coeff: PASS (80 graphs, {monomials_checked} monomials, {cycles_checked} cycles)")
+    print(f"[Test 3] Multivariate odd-cut support & unit cycle coeff: PASS ({graphs_tested} nonempty of 80 sampled graphs, {monomials_checked} monomials, {cycles_checked} cycles)")
 
 
 def run_test_4_uniqueness_and_traps():
@@ -1362,7 +1461,7 @@ def run_test_4_uniqueness_and_traps():
     K4_trap2 = {(0, 1): -5, (2, 3): -5, (0, 2): -5, (1, 3): -5, (0, 3): -2, (1, 2): -2}
     K4_all_tie = {e: 0 for e in combinations(range(4), 2)}
     K4_neg_tie = {e: -3 for e in combinations(range(4), 2)}
-    K6_trap = {
+    G6_trap = {
         (0, 1): 0, (2, 3): 0, (0, 2): 0, (1, 3): 0, (0, 3): 1, (1, 2): 1, (4, 5): 0,
         (0, 4): 5, (1, 5): 5, (2, 4): 4, (3, 5): 4, (0, 5): 6, (2, 5): 7,
     }
@@ -1376,12 +1475,12 @@ def run_test_4_uniqueness_and_traps():
         ("K4_trap2", 4, K4_trap2),
         ("K4_all_tie", 4, K4_all_tie),
         ("K4_neg_tie", 4, K4_neg_tie),
-        ("K6_trap", 6, K6_trap),
+        ("G6_trap", 6, G6_trap),
         ("K33_trap", 6, K33_trap),
     ]:
         ans, reason = unique_min_pm_nc2(nv, E)
         assert ans is None, f"Failed trap {name}"
-        if name in ("K4_trap1", "K4_trap2", "K6_trap", "K33_trap"):
+        if name in ("K4_trap1", "K4_trap2", "G6_trap", "K33_trap"):
             assert reason.startswith("rejected_mu="), f"Expected Sec 4 rejection on {name}, got {reason}"
 
     # Exhaustive unweighted check on ALL simple labeled graphs on n in {0, 2, 4, 6}
@@ -1434,14 +1533,21 @@ def run_test_4_uniqueness_and_traps():
                     if len(cand) * 2 != n or len({v for e in cand for v in e}) != n:
                         ans, reason = None, "invalid_cand"
                     else:
-                        # Confirm skew_det_nc2 matches on valid candidate, then certify via Schulz-Newton!
+                        # Exhaustive n=6 candidate screening uses fast_skew_det_unweighted;
+                        # certify every valid candidate with Schulz-Newton, and cross-check
+                        # skew_det_nc2 on every false-candidate trap + first 50 unique graphs.
                         M = tuple(sorted(cand))
                         _, hLh, b_bits = schulz_newton_F_and_hLh(n, E, M)
                         res, _ = min_mean_from_hLh(hLh, b_bits=b_bits)
                         if res is None or res[0] > 0:
                             ans, reason = M, "accept"
+                            if exh_stats["unique_det_xcheck"] < 50:
+                                assert skew_det_nc2(n, E) == {0: 1}
+                                exh_stats["unique_det_xcheck"] += 1
                         else:
                             ans, reason = None, "rejected_false_cand"
+                            assert skew_det_nc2(n, E) == {0: 1}
+                            exh_stats["false_det_xcheck"] += 1
             if true_u:
                 assert ans is not None and set(ans) == set(pms[0][1])
                 exh_stats["unique"] += 1
@@ -1549,13 +1655,13 @@ def run_test_5_min_mean_and_petersen():
 
     print(
         f"[Test 5] Signed min-mean cycles & 26v Petersen subdivision: PASS "
-        f"(240 adversarial graphs, neg L seen in {neg_L_seen}, forced disjoint traps {disjoint_traps}; "
-        f"Petersen [s^13 z^6]hL_h=-104, shifted min-mean={res_p} count={cnt_p})"
+        f"(240 adversarial graphs, neg L seen in {neg_L_seen}, planted disjoint-pair starts {disjoint_traps}; "
+        f"Petersen direct recurrence [s^13 z^6]hL_h=-104, [s^13 z^6]Z=-8, shifted min-mean={res_p} count={cnt_p})"
     )
 
 
 def run_test_6_parallel_constructions():
-    # 6A. Orientation minor identity (38) on multivariate series
+    # 6A. Orientation minor identity (Lemma 5.1) on multivariate series + all-entries (incl. zeros) flow check
     rng = Random(273)
     ori_stats = Counter()
     for _ in range(8):
@@ -1609,9 +1715,126 @@ def run_test_6_parallel_constructions():
                         assert (i, j) in arcs or (j, i) in arcs
                         expected = 1 if (i, j) in arcs else -1
                         assert w == expected
-                        ori_stats["simple_cycles"] += 1
+                        ori_stats["unit_load_obs"] += 1
 
-    # 6B. Parallel tight-cut decomposition (balanced splits + simultaneous disjoint residuals)
+    # Explicit P1.3 retained-edge flow check + all-entries (including zeros) minor comparison
+    def check_oriented_flow_minor(n, E, M, a0, g, p):
+        Mset = set(M)
+        mate = {v: w for a, b in M for v, w in ((a, b), (b, a))}
+        wm = {v: E[e] for e in M for v in e}
+        m = n // 2
+        F_full, _ = direct_recurrence_F_and_hLh(n, E, M, deg_limit=m)
+        E_nop = {e: w for e, w in E.items() if e in Mset or (p[0] not in e and p[1] not in e)}
+        F_nop, _ = direct_recurrence_F_and_hLh(n, E_nop, M, deg_limit=m)
+        pms = all_perfect_matchings(n, E)
+        N_p = [pm for c, pm in pms if c == a0 + g and p not in pm]
+        off_list = [e for e in E if e not in Mset]
+        entries = 0
+        for a, b in M:
+            for i, j in off_list:
+                c_e = 2 * E[(i, j)] - wm[i] - wm[j]
+                tgt = 2 * g - c_e
+                def minor_at(F_arr):
+                    tot = 0
+                    for d1 in range(m):
+                        for d2 in range(m - d1):
+                            for z1, v1 in F_arr[d1][a][i].items():
+                                v2 = F_arr[d2][b][j].get(tgt - z1, 0)
+                                if v2:
+                                    tot += v1 * v2
+                            for z1, v1 in F_arr[d1][a][j].items():
+                                v2 = F_arr[d2][b][i].get(tgt - z1, 0)
+                                if v2:
+                                    tot -= v1 * v2
+                    return tot
+                got = minor_at(F_full) - (0 if (p[0] in (i, j) or p[1] in (i, j)) else minor_at(F_nop))
+                exp = 0
+                for N in N_p:
+                    if (a, b) in N:
+                        continue
+                    P = {x: y for u, v in N for x, y in ((u, v), (v, u))}
+                    cur = b
+                    while cur != a:
+                        nxt = P[cur]
+                        if (cur, nxt) == (i, j):
+                            exp += 1
+                        elif (cur, nxt) == (j, i):
+                            exp -= 1
+                        cur = nxt
+                        if cur == a:
+                            break
+                        cur = mate[cur]
+                assert got == exp
+                entries += 1
+        # Check P1.3 unit flow conservation from b to a when including direct flow x_r for ALL matchings retaining r!
+        denom = 1 + len(N_p)
+        for a, b in M:
+            direct = 1 + sum(1 for N in N_p if (a, b) in N)
+            cycle_out_b = 0
+            for i, j in off_list:
+                if i == b or j == b:
+                    c_e = 2 * E[(i, j)] - wm[i] - wm[j]
+                    tgt = 2 * g - c_e
+                    def minor_at2(F_arr):
+                        tot = 0
+                        for d1 in range(m):
+                            for d2 in range(m - d1):
+                                for z1, v1 in F_arr[d1][a][i].items():
+                                    v2 = F_arr[d2][b][j].get(tgt - z1, 0)
+                                    if v2:
+                                        tot += v1 * v2
+                                for z1, v1 in F_arr[d1][a][j].items():
+                                    v2 = F_arr[d2][b][i].get(tgt - z1, 0)
+                                    if v2:
+                                        tot -= v1 * v2
+                        return tot
+                    val = minor_at2(F_full) - (0 if (p[0] in (i, j) or p[1] in (i, j)) else minor_at2(F_nop))
+                    cycle_out_b += val if i == b else -val
+            assert direct + cycle_out_b == denom
+        return entries
+
+    # P1.3 6-vertex retained-edge example: M={01,23,45} cost 0, 02/04 cost 1, 13/15 cost 0
+    M_ret = ((0, 1), (2, 3), (4, 5))
+    E_ret = {(0, 1): 0, (2, 3): 0, (4, 5): 0, (0, 2): 1, (0, 4): 1, (1, 3): 0, (1, 5): 0}
+    ori_stats["all_entries"] += check_oriented_flow_minor(6, E_ret, M_ret, 0, 1, (0, 1))
+    # Plus 20 random unique-min weighted graphs (all entries incl. zeros)
+    rng_ori = Random(9610)
+    ori_graphs = 1
+    while ori_graphs < 21:
+        n = rng_ori.choice((6, 8))
+        M = tuple((2 * i, 2 * i + 1) for i in range(n // 2))
+        E = {e: 0 for e in M}
+        for e in combinations(range(n), 2):
+            if e not in E and rng_ori.random() < 0.35:
+                E[e] = rng_ori.randint(1, 2)
+        pms = sorted(all_perfect_matchings(n, E))
+        if len(pms) <= 1 or pms[0][0] == pms[1][0]:
+            continue
+        a0, M_opt = pms[0]
+        g = pms[1][0] - a0
+        p = next(pair for pair in M_opt if any(c == a0 + g and pair not in pm for c, pm in pms))
+        ori_stats["all_entries"] += check_oriented_flow_minor(n, E, M_opt, a0, g, p)
+        ori_graphs += 1
+
+    # 6B. Tight-cut decomposition simulation (balanced splits + simultaneous disjoint residuals + P1.3 face check)
+    # P1.3 projected-face counterexample on support alone: M={01,23,45} cost 0, 02,03,14,15 cost 0, 35,24 cost 1
+    M_pf = ((0, 1), (2, 3), (4, 5))
+    E_pf = {(0, 1): 0, (2, 3): 0, (4, 5): 0, (0, 2): 0, (0, 3): 0, (1, 4): 0, (1, 5): 0, (3, 5): 1, (2, 4): 1}
+    pms_pf = sorted(all_perfect_matchings(6, E_pf))
+    assert pms_pf[0] == (0, M_pf)
+    gap_pf = [pm for c, pm in pms_pf if c == 1 and (0, 1) not in pm]
+    assert len(gap_pf) == 2
+    # Positive support contains extra matching {01,24,35} of cost 2 crossing tight shore {0,2,3} three times!
+    supp_pf = {e for T in ([M_pf] + gap_pf) for e in T}
+    extra_pm = ((0, 1), (2, 4), (3, 5))
+    assert set(extra_pm).issubset(supp_pf)
+    assert sum(crossed({0, 2, 3}, e) for e in extra_pm) == 3
+    assert frozenset({0, 2, 3}) in all_tight_cuts(6, [M_pf] + gap_pf)
+    # Splitting along {0,2,3} produces two terminal UPM quotients!
+    for shore in (frozenset({0, 2, 3}), frozenset({1, 4, 5})):
+        na, Ma = shrink_face(6, [M_pf] + gap_pf, [shore])
+        assert not all_tight_cuts(na, Ma)
+
     rng_tc = Random(59286)
     tc_stats = Counter()
 
@@ -1620,12 +1843,19 @@ def run_test_6_parallel_constructions():
         mode, groups = parallel_tight_step(n_c, Ms_c, tc_stats)
         assert all(U in X for U in groups)
         assert (mode == "balanced") == any(n_c <= 4 * len(U) <= 3 * n_c for U in X)
-        tc_stats[mode] += 1
         if mode == "balanced":
+            tc_stats["balanced"] += 1
             S = groups[0]
             for W in (S, frozenset(range(n_c)) - S):
                 test_tc_rec(*shrink_face(n_c, Ms_c, [W]))
         else:
+            if groups:
+                tc_stats["sim_stages"] += 1
+                tc_stats["residuals"] += len(groups)
+                if len(groups) >= 2:
+                    tc_stats["multi_res_stages"] += 1
+            else:
+                tc_stats["terminal"] += 1
             na, Ma = shrink_face(n_c, Ms_c, groups)
             assert not all_tight_cuts(na, Ma)
             for W in groups:
@@ -1668,7 +1898,8 @@ def run_test_6_parallel_constructions():
         Q.append(tuple(sorted(W)))
     test_tc_rec(14, Q)
 
-    # 6C. UPM inverse path counts, blossom closure (39)-(40), and balanced UPM interval trees
+    # 6C. UPM inverse path counts, blossom closure (Lemma 5.4), deletion-based arrow test,
+    #     and balanced UPM interval trees (both threshold 6 and literal paper threshold 16)
     def gen_upm_edges(V_pairs, r):
         if not V_pairs:
             return []
@@ -1683,9 +1914,87 @@ def run_test_6_parallel_constructions():
             + gen_upm_edges(R, r)
         )
 
+    def upm_path_counts_from_F(l_cur, E_cur):
+        M_cur = tuple((2 * i, 2 * i + 1) for i in range(l_cur))
+        E_dict = {e: 0 for e in M_cur}
+        E_dict.update({e: 0 for e in E_cur})
+        F_cur, _ = direct_recurrence_F_and_hLh(2 * l_cur, E_dict, M_cur, deg_limit=l_cur)
+        return {(i, j): sum(F_cur[h][i][j].get(0, 0) for h in range(l_cur)) for i in range(2 * l_cur) for j in range(2 * l_cur)}
+
+    def upm_arrows_and_W_via_deletions(l_cur, E_cur):
+        """Literal Lemma 5.4(2) deletion-based computation of W({x,y}) and K(b)."""
+        E_set = sorted({tuple(sorted(e)) for e in E_cur})
+        adj = [[] for _ in range(2 * l_cur)]
+        for a, b in E_set:
+            adj[a].append(b)
+            adj[b].append(a)
+        base_cnt = upm_path_counts_from_F(l_cur, E_set)
+        # Verify P2.4 pre-existing edge property: if (i,j) is already an edge of H, 0 saturated paths exist!
+        for a, b in E_set:
+            assert base_cnt[(a, b)] == 0 and base_cnt[(b, a)] == 0
+
+        def del_pairs(drop_set):
+            keep = [p for p in range(l_cur) if p not in drop_set]
+            pmap = {p: idx for idx, p in enumerate(keep)}
+            E_sub = [
+                tuple(sorted((2 * pmap[a // 2] + a % 2, 2 * pmap[b // 2] + b % 2)))
+                for a, b in E_set
+                if (a // 2) in pmap and (b // 2) in pmap
+            ]
+            cnt_sub = upm_path_counts_from_F(len(keep), E_sub)
+            return pmap, cnt_sub
+
+        # W({x, y}) via deleting third pairs c not in {x, y}
+        del1 = {c: del_pairs({c}) for c in range(l_cur)}
+        W_del = {(x, y): {x, y} for x in range(l_cur) for y in range(l_cur)}
+        for x in range(l_cur):
+            for y in range(x + 1, l_cur):
+                for c in range(l_cur):
+                    if c in (x, y):
+                        continue
+                    pmap, cnt_c = del1[c]
+                    for u in (2 * x, 2 * x + 1):
+                        for v in (2 * y, 2 * y + 1):
+                            um = 2 * pmap[x] + u % 2
+                            vm = 2 * pmap[y] + v % 2
+                            if cnt_c[(um, vm)] < base_cnt[(u, v)]:
+                                W_del[(x, y)].add(c)
+                                W_del[(y, x)].add(c)
+
+        # Blossom arrows K(b) via deleting b, checking direct mate triangles, and deleting third pairs c
+        K_del = [{b} for b in range(l_cur)]
+        for b in range(l_cur):
+            pmap_b, cnt_b = del1[b]
+            for v in (2 * b, 2 * b + 1):
+                nbrs = [u for u in adj[v] if u // 2 != b]
+                for u, w in combinations(nbrs, 2):
+                    if w == (u ^ 1):
+                        K_del[b].add(u // 2)
+                    else:
+                        x, y = u // 2, w // 2
+                        um = 2 * pmap_b[x] + u % 2
+                        wm = 2 * pmap_b[y] + w % 2
+                        c_uw = cnt_b[(um, wm)]
+                        if c_uw > 0:
+                            K_del[b].add(x)
+                            K_del[b].add(y)
+                            for c in range(l_cur):
+                                if c in (b, x, y):
+                                    continue
+                                pmap_bc, cnt_bc = del_pairs({b, c})
+                                um2 = 2 * pmap_bc[x] + u % 2
+                                wm2 = 2 * pmap_bc[y] + w % 2
+                                if cnt_bc[(um2, wm2)] < c_uw:
+                                    K_del[b].add(c)
+        for i in range(l_cur):
+            for S in K_del:
+                if i in S:
+                    S.update(K_del[i])
+        return W_del, K_del
+
     rng_u = Random(7816)
     upm_stats = Counter()
-    for _ in range(80):
+    for trial_u in range(80):
         l = rng_u.randrange(6, 10)
         p_prob = rng_u.uniform(0.15, 0.72)
         E_u = [tuple(sorted(e)) for e in gen_upm_edges(list(range(l)), rng_u) if rng_u.random() < p_prob]
@@ -1712,16 +2021,58 @@ def run_test_6_parallel_constructions():
             for j in range(2 * l):
                 total_F = sum(F_u[h][i][j].get(0, 0) for h in range(l))
                 assert total_F == path_cnt[(i, j)]
-        # Verify closure identity (39)-(40) and balanced interval tree
+        # Verify closure identity (Lemma 5.4) and balanced interval tree (base threshold 6)
         paths, K = upm_all_saturated_paths_and_arrows(l, E_u)
         once, full = upm_closures(l, paths, K)
         for _ in range(8):
             S = {x for x in range(l) if rng_u.random() < 0.3}
             assert once(S) == full(S)
-        upm_balanced_tree(l, E_u, upm_stats)
+        upm_balanced_tree(l, E_u, upm_stats, base_threshold=6)
         upm_stats["graphs"] += 1
 
-    # 6D. End-to-end parallel shortest minimum-mean cycle search (Theorem 2 Part 3)
+    # Explicit Lemma 5.4(2) deletion-based arrow/W check on 12 small UPM graphs (l in {4, 5})
+    for _ in range(12):
+        l_d = rng_u.choice((4, 5))
+        E_d = [tuple(sorted(e)) for e in gen_upm_edges(list(range(l_d)), rng_u) if rng_u.random() < 0.55]
+        paths_d, K_dfs = upm_all_saturated_paths_and_arrows(l_d, E_d)
+        W_del, K_del = upm_arrows_and_W_via_deletions(l_d, E_d)
+        assert K_del == K_dfs
+        W_dfs = {(x, y): {x, y} for x in range(l_d) for y in range(l_d)}
+        for p_seq in paths_d:
+            a_p, b_p = p_seq[0], p_seq[-1]
+            if a_p != b_p:
+                W_dfs[(a_p, b_p)].update(p_seq)
+                W_dfs[(b_p, a_p)].update(p_seq)
+        assert W_del == W_dfs
+        upm_stats["del_checks"] += 1
+
+    # Paper threshold (base_threshold=16) test on 6 UPM graphs with l in {16, 17, 18} and duplicate off-edges
+    upm_16_stats = Counter()
+    for l_big in (16, 16, 17, 17, 18, 18):
+        E_big = [tuple(sorted(e)) for e in gen_upm_edges(list(range(l_big)), rng_u) if rng_u.random() < 0.14]
+        if E_big:
+            E_big = E_big + E_big[: min(3, len(E_big))]  # include duplicate off-edges
+        upm_balanced_tree(l_big, E_big, upm_16_stats, base_threshold=16)
+        upm_16_stats["graphs"] += 1
+
+    # 6D. P1.2 4-vertex witness recovery regression + enumeration-assisted recursive search (Theorem 2 Part 3)
+    # Explicit P1.2 regression: 4-cycle M={01,23}, E={01:0, 23:0, 02:1, 13:0}, a_0=0, g=1
+    M_4c = ((0, 1), (2, 3))
+    E_4c = {(0, 1): 0, (2, 3): 0, (0, 2): 1, (1, 3): 0}
+    c_4c = {e: 2 * E_4c[e] - E_4c[(e[0] & ~1, e[0] | 1)] - E_4c[(e[1] & ~1, e[1] | 1)] for e in ((0, 2), (1, 3))}
+    assert c_4c == {(0, 2): 2, (1, 3): 0}
+    assert sum(c_4c.values()) == 2 * 1 and 2 * sum(c_4c.values()) != 2 * 1
+    tree_4c = build_face_tree_parallel(M_4c, [((0, 2), (1, 3))], (0, 1))
+    verify_two_exit_tree(M_4c, [((0, 2), (1, 3))], tree_4c)
+    assert boolean_search_at_first_gap(M_4c, E_4c, tree_4c, (0, 1), 1) == ((0, 2), (1, 3))
+    # Also verify Theorem 2(3) reweighting search on the same 4-cycle:
+    _, hLh_4c, b_4c = schulz_newton_F_and_hLh(4, E_4c, M_4c)
+    (mu_4c, d_4c), cnt_4c = min_mean_from_hLh(hLh_4c, b_bits=b_4c)
+    assert (mu_4c, d_4c, cnt_4c) == (Fraction(1, 2), 2, 1)
+    b_star_4c = int(mu_4c * d_4c)
+    E_4c_rew = {e: 4 * d_4c * w + (1 - 4 * b_star_4c if e not in set(M_4c) else 0) for e, w in E_4c.items()}
+    assert boolean_search_at_first_gap(M_4c, E_4c_rew, tree_4c, (0, 1), d_4c) == ((0, 2), (1, 3))
+
     rng_s = Random(202612)
     search_ok = 0
     for _ in range(40):
@@ -1755,7 +2106,123 @@ def run_test_6_parallel_constructions():
         assert Fraction(b_cyc, d) == mu
         search_ok += 1
 
-    # 6E. Exact closed endpoint counting at a_0 + 2g via integer-scaled tree DP (Theorem 3)
+    # 6E. Independent loop-link forest formula check (Lemma 5.6(2)), scaled modular (m!)^{m+1} Z pipeline check,
+    #     and enumeration-assisted recursive integer-scaled endpoint DP (Theorem 3)
+    # 6E-1: Independent DSU check of Lemma 5.6(2) on K_6 \ M through degree 6 (witnessing negative Z coefficients)
+    off_k6 = [e for e in combinations(range(6), 2) if (e[0] ^ e[1]) != 1]
+    L_k6, _, _ = multivariate_series(6, off_k6, 6)
+    Z_k6 = [{(): Fraction(1)}] + [defaultdict(Fraction) for _ in range(6)]
+    for h_z in range(1, 7):
+        for j_z in range(1, h_z + 1):
+            for m1, v1 in L_k6[j_z].items():
+                for m2, v2 in Z_k6[h_z - j_z].items():
+                    Z_k6[h_z][tuple(sorted(m1 + m2))] += Fraction(j_z, h_z) * v1 * v2
+        Z_k6[h_z] = {k: v for k, v in Z_k6[h_z].items() if v != 0}
+
+    forest_stats = Counter()
+    for h_f in range(1, 7):
+        for mon in combinations_with_replacement(range(len(off_k6)), h_f):
+            deg = Counter(v for idx in mon for v in off_k6[idx])
+            if any(deg[2 * p] != deg[2 * p + 1] or deg[2 * p] > 2 for p in range(3)):
+                continue
+            # Assign labelled ends (copy_id, endpoint) to each pair
+            pair_ends = [([], []) for _ in range(3)]
+            for cid, idx in enumerate(mon):
+                u, v = off_k6[idx]
+                pair_ends[u // 2][u % 2].append((cid, u))
+                pair_ends[v // 2][v % 2].append((cid, v))
+            choices_per_pair = []
+            for p_i in range(3):
+                U_e, V_e = pair_ends[p_i]
+                choices_per_pair.append(list(_localparts(U_e, V_e)))
+            total_w = 0
+            for combo in product(*choices_per_pair):
+                # Build ordinary components (copies + ordinary connections) then check links for forest
+                parent_ord = {}
+                def find_o(x):
+                    while parent_ord[x] != x:
+                        parent_ord[x] = parent_ord[parent_ord[x]]
+                        x = parent_ord[x]
+                    return x
+                def union_o(x, y):
+                    rx, ry = find_o(x), find_o(y)
+                    if rx != ry:
+                        parent_ord[rx] = ry
+                for cid, idx in enumerate(mon):
+                    u, v = off_k6[idx]
+                    parent_ord[(cid, u)] = (cid, u)
+                    parent_ord[(cid, v)] = (cid, v)
+                    union_o((cid, u), (cid, v))
+                links = []
+                for ord_c, lnk_c in combo:
+                    for a_e, b_e in ord_c:
+                        union_o(a_e, b_e)
+                    links.extend(lnk_c)
+                # Check if loop-link multigraph is a forest
+                p_lnk = {find_o(x): find_o(x) for x in parent_ord}
+                def find_l(x):
+                    while p_lnk[x] != x:
+                        p_lnk[x] = p_lnk[p_lnk[x]]
+                        x = p_lnk[x]
+                    return x
+                is_forest = True
+                for a_e, b_e in links:
+                    ra, rb = find_l(find_o(a_e)), find_l(find_o(b_e))
+                    if ra == rb:
+                        is_forest = False
+                        break
+                    p_lnk[ra] = rb
+                if is_forest:
+                    total_w += (-2) ** len(links)
+            denom_fac = 1
+            for cnt_e in Counter(mon).values():
+                denom_fac *= math.factorial(cnt_e)
+            val_forest = Fraction(total_w, denom_fac)
+            val_exp = Z_k6[h_f].get(mon, Fraction(0))
+            assert val_forest == val_exp
+            forest_stats["multisets"] += 1
+            if val_forest < 0:
+                forest_stats["neg_coeffs"] += 1
+    assert forest_stats["neg_coeffs"] > 0
+
+    # 6E-2: Direct scaled modular (m!)^{m+1} Z mod s^{m+1} mod 2^b pipeline check (Section 5.3)
+    def scaled_modular_endpoint_pipeline(n, E, M_opt, g, corr_scaled_sum):
+        m = n // 2
+        _, hLh, b_bits = schulz_newton_F_and_hLh(n, E, M_opt)
+        mod = 1 << b_bits
+        mfac = math.factorial(m)
+        # m! L mod s^{m+1} mod 2^b using exact integer prefactor (m!/h)
+        mL = [{} for _ in range(m + 1)]
+        for h in range(1, m + 1):
+            if h in hLh:
+                pref = mfac // h
+                mL[h] = {z: (pref * v) % mod for z, v in hLh[h].items() if (pref * v) % mod}
+        # Binary powers of mL over R_{m+1}
+        bin_pows = [mL]
+        while (1 << len(bin_pows)) <= m:
+            prev = bin_pows[-1]
+            bin_pows.append(s_mul(prev, prev, m + 1, mod))
+        M_Z = [{} for _ in range(m + 1)]
+        for k in range(m + 1):
+            # Exact integer prefactor (m!)^{m-k} * prod_{i=k+1}^m i
+            pref_k = (mfac ** (m - k))
+            for i in range(k + 1, m + 1):
+                pref_k *= i
+            pref_k %= mod
+            # Compute (m! L)^k via product of selected binary powers
+            pk = [{0: 1}] + [{} for _ in range(m)]
+            for bit, bp in enumerate(bin_pows):
+                if (k >> bit) & 1:
+                    pk = s_mul(pk, bp, m + 1, mod)
+            for h in range(m + 1):
+                if pk[h]:
+                    scaled_h = {z: (pref_k * v) % mod for z, v in pk[h].items() if (pref_k * v) % mod}
+                    M_Z[h] = poly_add(M_Z[h], scaled_h, mod)
+        U_Z = sum(M_Z[h].get(4 * g, 0) for h in range(1, m + 1)) % mod
+        rhs = (((1 << m) * U_Z) - (mfac ** (m + 1)) * corr_scaled_sum) % mod
+        divisor = (1 << m) * (mfac ** (m + 1))
+        return ns_exact_div(rhs, divisor, b_bits)
+
     rng_ep = Random(627235)
     ep_stats = Counter()
     for trial in range(160):
@@ -1771,7 +2238,7 @@ def run_test_6_parallel_constructions():
             if trial % 3 == 2:
                 E = {e: rng_ep.randint(-1, 4) for e in E}
         else:
-            # Dense multi-cycle fixtures triggering overlapping load-2 link forests (negative corrections)
+            # Dense multi-cycle fixtures triggering overlapping load-2 link forests
             n = rng_ep.choice((6, 8))
             M = tuple((2 * i, 2 * i + 1) for i in range(n // 2))
             E = {e: 0 for e in M}
@@ -1796,28 +2263,40 @@ def run_test_6_parallel_constructions():
             verify_two_exit_tree(M_opt, N_p, tree)
             c_p = integer_scaled_endpoint_correction(M_opt, E, tree, p, g, N_p)
             if c_p < 0:
-                ep_stats["neg_corr"] += 1
+                ep_stats["neg_p_corr"] += 1
             if c_p != 0:
-                ep_stats["active_corr"] += 1
+                ep_stats["active_p_corr"] += 1
             corr_scaled += c_p
         diff_scaled = unfiltered_scaled - corr_scaled
         assert diff_scaled >= 0 and (diff_scaled & ((1 << m) - 1)) == 0
         got_cnt = diff_scaled >> m
         true_cnt = sum(1 for c, _ in pms if c == a0 + 2 * g)
         assert got_cnt == true_cnt, (got_cnt, true_cnt, unfiltered_scaled >> m, corr_scaled)
+        # Also run the full scaled modular (m!)^{m+1} Z + ns_exact_div pipeline on the first 10 n=6 instances
+        if n == 6 and ep_stats["mod_pipeline"] < 10:
+            got_mod = scaled_modular_endpoint_pipeline(n, E, M_opt, g, corr_scaled)
+            assert got_mod == true_cnt
+            ep_stats["mod_pipeline"] += 1
         ep_stats["graphs"] += 1
         if true_cnt > 0:
             ep_stats["nonzero_ep"] += 1
 
     print(
-        f"[Test 6] Parallel constructions (Sec 5): PASS\n"
-        f"  - Orientation minors: {ori_stats['monomials']} monomials, {ori_stats['simple_cycles']} simple cycles\n"
-        f"  - Parallel tight-cut decomposition: {tc_stats['balanced']} balanced splits, "
-        f"{tc_stats['small']} simultaneous contractions, {tc_stats['overlap']} overlaps\n"
-        f"  - UPM path counts, closures & balanced trees: {upm_stats['graphs']} graphs, {upm_stats['splits']} balanced splits\n"
-        f"  - End-to-end parallel shortest min-mean cycle search: {search_ok} signed graphs\n"
-        f"  - Closed endpoint a_0+2g exact integer-scaled DP: {ep_stats['graphs']} unique-min graphs "
-        f"({ep_stats['nonzero_ep']} nonzero, {ep_stats['active_corr']} active corrections, {ep_stats['neg_corr']} negative)"
+        f"[Test 6] Section 5 constructions (algebraic + enumeration-assisted simulations): PASS\n"
+        f"  - 6A Orientation minors: {ori_stats['monomials']} nonzero multivariate terms, "
+        f"{ori_stats['unit_load_obs']} unit-load (graph,pair,edge) obs; "
+        f"{ori_stats['all_entries']} all-entries (incl. zeros & P1.3 retained-edge flow) checks\n"
+        f"  - 6B Tight-cut decomposition (simulation + P1.3 face check): {tc_stats['balanced']} balanced splits, "
+        f"{tc_stats['sim_stages']} nonempty simultaneous-contraction stages ({tc_stats['residuals']} residuals, "
+        f"{tc_stats['multi_res_stages']} multi-residual stages), {tc_stats['terminal']} terminal calls, {tc_stats['overlap']} overlaps\n"
+        f"  - 6C UPM path counts, closures & balanced trees: {upm_stats['graphs']} graphs / {upm_stats['splits']} splits (thr=6), "
+        f"{upm_stats['del_checks']} literal Lemma 5.4(2) deletion checks, "
+        f"{upm_16_stats['graphs']} graphs / {upm_16_stats['splits']} splits at paper thr=16 (with duplicate off-edges)\n"
+        f"  - 6D Witness search (P1.2 4-vertex regression + recursive DP): 1 4v regression + {search_ok} signed graphs\n"
+        f"  - 6E Forest formula & closed endpoint a_0+2g: {forest_stats['multisets']} K6\\M multisets "
+        f"({forest_stats['neg_coeffs']} negative Z coeffs); {ep_stats['mod_pipeline']} scaled modular (m!)^{{m+1}}Z pipeline checks; "
+        f"{ep_stats['graphs']} unique-min graphs via recursive DP ({ep_stats['nonzero_ep']} nonzero, "
+        f"{ep_stats['active_p_corr']} nonzero individual p-corrections, {ep_stats['neg_p_corr']} negative)"
     )
 
 
