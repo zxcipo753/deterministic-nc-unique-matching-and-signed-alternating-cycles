@@ -1,0 +1,34 @@
+{
+  "title": "Deterministic NC Algorithms for Weighted Unique Perfect Matching and Signed Minimum-Mean Alternating Cycles",
+  "upload_type": "publication",
+  "publication_type": "preprint",
+  "creators": [
+    {
+      "name": "Peng, Qian",
+      "orcid": "0009-0009-2486-2485",
+      "affiliations": []
+    },
+    {
+      "name": "Wu, Peiwei",
+      "orcid": "0009-0008-3096-1669",
+      "affiliations": []
+    }
+  ],
+  "publication_date": "2026-12-23",
+  "publisher": "Zenodo",
+  "version": "1.0.0",
+  "description": "<p>We give deterministic logspace-uniform parallel algorithms for unpromised weighted unique perfect matching and signed minimum-mean alternating cycles in general graphs with arbitrary polynomially bounded signed integer edge costs.</p><p>Given a general graph and edge weights, with no matching supplied and no uniqueness promise, a deterministic logspace-uniform NC² algorithm decides whether there is a unique minimum-cost perfect matching and returns it on yes instances. The algorithm extracts a candidate from the lowest nonzero degree of a weighted skew-adjacency determinant and certifies it against opposite-Pfaffian-sign cancellation using a signed alternating-cycle test. Given any graph, arbitrary polynomially bounded signed edge costs, and a perfect matching M, a deterministic logspace-uniform NC² algorithm decides whether an M-alternating cycle exists, computes the exact minimum cost change per changed pair μ, the minimum length d among minimum-mean simple cycles, and the exact number of shortest minimizers, thereby deciding optimality and unique optimality of M; a deterministic logspace-uniform NC³ algorithm constructs one shortest minimum-mean simple M-alternating cycle whenever one exists.</p><p>The core engine solves K = J - A + D for a formal diagonal matrix D such that (K⁻¹)ᵢᵢ = 0. By an odd-cut Schur complement argument, the scalar series L = -½ log(det K / det J) obeys every tight odd-cut inequality of Edmonds' perfect matching polytope, places every monomial direction inside the tangent cone of the matching polytope at M, and assigns exact unit coefficient +1 to every simple M-alternating cycle. Division-free Schulz–Newton iteration modulo 2ᵇ with quadratic inverse maintenance evaluates L through degree n/2 in logspace-uniform NC², without blossom-contraction isolation or bipartite matching oracles.</p><p>As direct consequences, unpromised unweighted unique perfect matching (the Lovász / Kozen–Vazirani–Vazirani problem and Nguyễn's Conjecture 4.7) and correctness of MLL+Mix proof nets (MixCorr) lie in logspace-uniform NC² via an elementary algebraic series, sharpening and complementing the unweighted NC³ implication of Peng and Wu (Zenodo 10.5281/zenodo.25542094). Moreover, when the minimum matching is unique (now testable in NC²), the exact counts of perfect matchings of every cost in the closed first-gap interval [a₀, a₀ + 2g] and a witness of cost a₀ + g are computable in deterministic logspace-uniform NC³ via 2×2 orientation minors, parallel tight-cut contraction, balanced interval trees on unique-perfect-matching quotients, and parallel tree contraction.</p>",
+  "keywords": [
+    "unique perfect matching",
+    "minimum-mean alternating cycle",
+    "parallel algorithms",
+    "NC^2",
+    "NC^3",
+    "perfect matching polytope",
+    "Schur complement",
+    "proof nets"
+  ],
+  "access_right": "open",
+  "license": "MIT",
+  "language": "eng"
+}

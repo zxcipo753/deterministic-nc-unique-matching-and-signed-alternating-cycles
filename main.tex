@@ -1,0 +1,868 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1.12in,top=1in,bottom=1in,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,booktabs,array,enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+\usepackage{xcolor}
+\definecolor{ink}{HTML}{163957}
+\definecolor{jade}{HTML}{086B68}
+\definecolor{rust}{HTML}{A74D25}
+\usepackage[colorlinks=true,linkcolor=ink,citecolor=jade,urlcolor=jade,
+pdfauthor={Qian Peng and Peiwei Wu},
+pdftitle={Deterministic NC Algorithms for Weighted Unique Perfect Matching and Signed Minimum-Mean Alternating Cycles}]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{ink}Q. Peng and P. Wu}
+\fancyhead[R]{\small\color{ink}Weighted unique matching and signed minimum-mean alternating cycles in NC}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\setlist{leftmargin=*,itemsep=2pt,topsep=4pt}
+\setlength{\emergencystretch}{2em}
+\setlength{\parskip}{2pt}
+\setlength{\parindent}{1.2em}
+\raggedbottom
+\clubpenalty=5000 \widowpenalty=5000
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{proposition}[lemma]{Proposition}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+\newtheorem*{example}{Example}
+
+\newcommand{\NC}{\mathrm{NC}}
+\newcommand{\AC}{\mathrm{AC}}
+\newcommand{\one}{\mathbf{1}}
+\newcommand{\calN}{\mathcal{N}}
+\newcommand{\calC}{\mathcal{C}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\floor}[1]{\lfloor #1\rfloor}
+\newcommand{\ceil}[1]{\lceil #1\rceil}
+\newcommand{\doi}[1]{\href{https://doi.org/#1}{doi:\nolinkurl{#1}}}
+\newcommand{\arx}[1]{\href{https://arxiv.org/abs/#1}{arXiv:#1}}
+\DeclareMathOperator{\Pf}{Pf}
+\DeclareMathOperator{\diag}{diag}
+\DeclareMathOperator{\poly}{poly}
+
+\title{\vspace{-1.6em}\color{ink}\bfseries Deterministic NC Algorithms for Weighted Unique Perfect Matching\\
+and Signed Minimum-Mean Alternating Cycles}
+\author{Qian Peng\thanks{Corresponding author. \href{mailto:qianpeng@student.unimelb.edu.au}{qianpeng@student.unimelb.edu.au}.}\qquad Peiwei Wu}
+\date{December 23, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present deterministic logspace-uniform parallel algorithms for unpromised weighted unique perfect matching and signed minimum-mean alternating cycles in general undirected graphs with arbitrary polynomially bounded signed integer edge costs. Given a graph and edge weights, with no matching supplied and no uniqueness promise, a deterministic logspace-uniform $\NC^2$ algorithm decides whether a unique minimum-cost perfect matching exists and returns it on yes instances. Candidate extraction from the lowest nonzero degree of a weighted skew-adjacency determinant is paired with a signed alternating-cycle certificate that renders the procedure immune to opposite-Pfaffian-sign cancellation. Given any graph, signed edge costs, and a perfect matching $M$, a deterministic logspace-uniform $\NC^2$ algorithm decides whether an $M$-alternating cycle exists, computes the exact minimum cost change per changed pair $\mu$, the shortest length $d$ among minimum-mean simple cycles, and the exact count of shortest minimizers, thereby testing optimality and unique optimality of $M$; a deterministic logspace-uniform $\NC^3$ algorithm constructs one shortest minimum-mean simple $M$-alternating cycle whenever one exists.
+
+The core algebraic engine solves $K = J - A + D$ for a formal diagonal matrix $D$ making $(K^{-1})_{ii}=0$. An odd-cut Schur complement argument proves that $L = -\frac{1}{2}\log(\det K / \det J)$ obeys every tight odd-cut inequality of Edmonds' perfect matching polytope, forces every monomial direction into the tangent cone at $M$, and gives exact unit coefficient $+1$ to every simple $M$-alternating cycle. Division-free Schulz--Newton iteration modulo $2^b$ with quadratic inverse maintenance evaluates $L$ through degree $n/2$ in logspace-uniform $\NC^2$. As consequences, unpromised unweighted unique perfect matching (the Lov\'asz and Kozen--Vazirani--Vazirani problem, and Nguy\~{\^e}n's Conjecture~4.7) and correctness of $\mathrm{MLL}+\mathrm{Mix}$ proof nets ($\mathrm{MixCorr}$) lie in logspace-uniform $\NC^2$ via an elementary algebraic series, and for any uniquely optimal instance the exact counts of perfect matchings of every cost in the closed first-gap interval $[a_0, a_0+2g]$ together with a witness at $a_0+g$ are computable in $\NC^3$.
+\end{abstract}
+
+\section{Introduction}
+
+In parallel matching theory, testing whether a general graph admits a \emph{unique} perfect matching---without being supplied a candidate matching and without any promise---has stood as a benchmark problem since Lov\'asz's question recorded by Kozen, U.~Vazirani, and V.~Vazirani~\cite{kvv85} and its rediscovery in linear logic by Nguy\~{\^e}n~\cite{nguyen20}. The natural algebraic attack takes the skew-adjacency (Tutte) matrix $A$ with fixed signs: when a graph has a unique perfect matching $M$, odd permutation cycles cancel by reversal and $\det A = \Pf(A)^2 = 1$, allowing the edges of $M$ to be read off by single-edge deletions~\cite{rv89,nguyen20}. On a general input with multiple matchings, however, opposite Pfaffian signs can cancel completely. Even in $K_4$ with weighted edges, two cheapest matchings of cost~$0$ can cancel in $\Pf(A(z))$, leaving a strictly suboptimal matching of cost~$2$ as the sole surviving leading term of $\det A(z)$ with coefficient $+1$. Extracting a candidate from $\det A(z)$ is therefore necessary, yet certifying that no cheaper or tied alternative matching exists requires genuinely eliminating non-matching odd-cycle walks while preserving positive weight on every simple alternating cycle.
+
+In this paper we introduce a self-contained algebraic engine that solves this certification problem directly for arbitrary polynomially bounded \emph{signed} integer edge costs, and yields deterministic logspace-uniform $\NC^2$ and $\NC^3$ algorithms for weighted unique perfect matching, signed minimum-mean alternating cycles, and closed first-gap matching counting.
+
+\subsection{Main results and computational model}
+
+Throughout, $G=(V,E)$ is a finite simple undirected graph on $n=|V|$ labelled vertices, $m=n/2$ when $n$ is even, and $w\colon E\to\Z$ is an arbitrary signed integer cost function with $\max_{e\in E}|w(e)| \le W \le (n+2)^{O(1)}$ for fixed constants. Write $w(M)=\sum_{e\in M}w(e)$ for any perfect matching $M$, and denote the $M$-mate of $i\in V$ by $i^*$. An \emph{$M$-alternating cycle} is a simple even cycle $C$ whose edges alternate between $M$ and $E\setminus M$, counted once up to reversal; its \emph{pair length} and \emph{cost change} are
+\[
+d(C) = |C\setminus M| \in \{2,\dots,m\}, \qquad
+b(C) = w(C\setminus M) - w(C\cap M) \in \Z,
+\]
+and its \emph{mean cost change} is $b(C)/d(C)$. All circuits are deterministic, bounded fan-in, and logspace-uniform: $\NC^k$ denotes polynomial size and depth $O(\log^k(n+2))$ with circuit structure generated in $O(\log(n+2))$ workspace.
+
+\begin{theorem}[Unpromised weighted unique perfect matching]\label{thm:unique}
+There is a deterministic logspace-uniform $\NC^2$ algorithm that, given a simple undirected graph $G=(V,E)$ and arbitrary polynomially bounded signed integer edge costs $w\colon E\to\Z$, with no matching supplied and no promise, decides whether $G$ has a unique minimum-cost perfect matching, and returns that matching on yes instances.
+\end{theorem}
+
+\begin{theorem}[Signed minimum-mean alternating cycles]\label{thm:minmean}
+Given a simple undirected graph $G=(V,E)$, arbitrary polynomially bounded signed integer edge costs $w\colon E\to\Z$, and a perfect matching $M$ of $G$:
+\begin{enumerate}[label=\textup{(\arabic*)}]
+\item A deterministic logspace-uniform $\NC^2$ algorithm decides whether $G$ contains an $M$-alternating cycle. Whenever one exists, it computes the exact minimum mean
+\[
+\mu = \min_C \frac{b(C)}{d(C)},
+\]
+the minimum pair length $d = \min\{d(C) : b(C)/d(C)=\mu\}$ among minimum-mean simple cycles, and the exact number of simple $M$-alternating cycles attaining $(\mu,d)$.
+\item Consequently, testing whether $M$ is a minimum-cost perfect matching ($\mu \ge 0$ or no cycle) and whether $M$ is the \emph{unique} minimum-cost perfect matching ($\mu > 0$ or no cycle) are both in deterministic logspace-uniform $\NC^2$.
+\item Whenever an $M$-alternating cycle exists, a deterministic logspace-uniform $\NC^3$ algorithm outputs one simple $M$-alternating cycle attaining $(\mu,d)$.
+\end{enumerate}
+\end{theorem}
+
+Setting $w\equiv 0$ in Theorem~\ref{thm:unique} resolves the unpromised unweighted unique perfect matching problem ($\mathrm{UniquePM}$) directly, and by Nguy\~{\^e}n's reduction~\cite[Theorem~4.9]{nguyen20} places correctness of multiplicative linear logic proof nets with the Mix rule ($\mathrm{MixCorr}$) in $\NC^2$.
+
+\begin{corollary}[Unweighted $\mathrm{UniquePM}$ and $\mathrm{MixCorr}$ in $\NC^2$]\label{cor:uniquepm}
+Deciding whether a general undirected graph has exactly one perfect matching (returning it when so) and deciding correctness of $\mathrm{MLL}+\mathrm{Mix}$ proof nets ($\mathrm{MixCorr}$) are in deterministic logspace-uniform $\NC^2$.
+\end{corollary}
+
+The same algebraic series and parallel tree decomposition also yield exact counting through the entire closed first-gap interval $[a_0, a_0+2g]$ once uniqueness of the minimum is certified by Theorem~\ref{thm:unique}.
+
+\begin{theorem}[Closed first-gap counting and first-gap search]\label{thm:firstgap}
+Let $G=(V,E)$ have polynomially bounded signed integer edge costs $w\colon E\to\Z$. One can test in deterministic logspace-uniform $\NC^2$ whether $G$ has a unique minimum-cost perfect matching $M$, of cost $a_0$. Whenever so, let $g = \min_{N\ne M}(w(N)-a_0)$ be the first positive gap (with $g=\infty$ if $M$ is the unique perfect matching). Then:
+\begin{enumerate}[label=\textup{(\arabic*)}]
+\item A deterministic logspace-uniform $\NC^2$ algorithm computes $M, a_0, g$ and the exact number of perfect matchings of every cost $k$ with $a_0 \le k < a_0 + 2g$.
+\item For finite $g$, deterministic logspace-uniform $\NC^3$ algorithms compute the exact number of perfect matchings at the closed endpoint $k = a_0 + 2g$ and construct one witness perfect matching of cost $a_0 + g$.
+\end{enumerate}
+\end{theorem}
+
+\subsection{Relation to prior work and honest positioning}
+
+For bipartite graphs, Kozen, U.~Vazirani, and V.~Vazirani~\cite{kvv85} placed $\mathrm{UniquePM}$ in $\NC$ and recorded Lov\'asz's question for general graphs; Grigoriev and Karpinski~\cite{gk87} solved bipartite graphs with polynomially bounded permanent in $\NC$. For general graphs, Rabin and Vazirani~\cite{rv89} introduced the skew-determinant extraction idea for unique matchings; Hoang, Mahajan, and Thierauf~\cite{hmt06} refined bipartite unique matching to $\mathrm{SPL}$; Agrawal, Hoang, and Thierauf~\cite{aht07} placed polynomially bounded perfect matching in $\NC^2$ for graphs with polynomially many matchings; and Hoang~\cite{hoang10} obtained $\NC^2$ algorithms for special graph classes. More recently, Svensson and Tarnawski~\cite{st17} placed general-graph matching in $\mathrm{quasi\text{-}NC}$, Anari and Vazirani~\cite{av18,av19} resolved planar matching in $\NC$ and reduced search to threshold decision, and Nguy\~{\^e}n~\cite{nguyen20} formalized the unsupplied general-graph uniqueness question as Conjecture~4.7 while proving its equivalence to $\mathrm{MixCorr}$ (Theorem~4.9) and developing the blossom dependency relation in graphs with a unique perfect matching~\cite{nguyen19}. In 2026, Chatterjee, Ghosh, Gurjar, Raj, and Thierauf~\cite{cggrt26} placed bipartite perfect matching in deterministic $\NC$, with a streamlined criterion due to Kopparty and Saraf~\cite{ks26}.
+
+\paragraph{Relation to our precursor \cite{pw26}.}
+In our companion paper~\cite[Theorem~2]{pw26}, we gave a deterministic $\NC^3$ algorithm that, given a matching $M$ with cost $0$ on $M$ and strictly positive polynomially bounded costs on $E\setminus M$, finds one shortest simple augmenting path or certifies maximum cardinality. We emphasize candidly that unpromised \emph{unweighted} $\mathrm{UniquePM}\in\NC^3$ already follows from~\cite[Theorem~2]{pw26}: extract a candidate matching $M$ via skew determinants, delete each edge $e\in M$ in parallel (leaving two exposed endpoints), and test for a unit-cost augmenting path; an alternating cycle through $e$ exists if and only if an augmentation exists after deleting $e$. The present paper makes three distinct contributions beyond~\cite{pw26}:
+\begin{enumerate}[label=\textup{(\roman*)}]
+\item \emph{Arbitrary signed costs (Theorems~\ref{thm:unique} and~\ref{thm:minmean}).} Neither unpromised \emph{weighted} uniqueness nor signed minimum-mean alternating cycles follow from~\cite[Theorem~2]{pw26}, which requires zero costs on $M$ and strictly positive costs off $M$ and cannot handle negative-cost alternating cycles or arbitrary signed ratios $b(C)/d(C)$.
+\item \emph{Direct $\NC^2$ algebraic proof of $\mathrm{UniquePM}$ and $\mathrm{MixCorr}$ (Corollary~\ref{cor:uniquepm}).} Our zero-diagonal-inverse series sharpens unweighted $\mathrm{UniquePM}$ and $\mathrm{MixCorr}$ from $\NC^3$ to logspace-uniform $\NC^2$ via an elementary formal power series with no blossom-contraction isolation and no bipartite matching oracle.
+\item \emph{Closed first-gap counting and search (Theorem~\ref{thm:firstgap}).} Exact counting through $[a_0, a_0+2g]$ and parallel search at $a_0+g$ combine the zero-diagonal-inverse engine with $2\times 2$ orientation minors, parallel tight-cut uncrossing, and balanced unique-perfect-matching interval trees.
+\end{enumerate}
+Unrestricted polynomial-size $\NC$ maximum matching on general graphs and deterministic Exact Matching remain separate open problems.
+
+\subsection{Technical overview}
+
+Ordinary symmetric adjacency matrices assign positive weight to every simple alternating cycle and its reversal, avoiding Pfaffian sign cancellation, but they also admit invalid closed walks formed by two odd cycles joined along a matched edge. To kill these odd-cycle walks simultaneously across every odd cut, we fix any perfect matching $M$ with mate-permutation matrix $J$, assign commuting indeterminates $x_e$ to edges $e\notin M$ in a symmetric matrix $A$, and solve
+\[
+K = J - A + D, \qquad F = K^{-1}, \qquad F_{ii} = 0 \quad (i\in V)
+\]
+for a unique formal diagonal matrix $D$ with $D(0)=0$. Differentiating $L = -\frac{1}{2}\log(\det K / \det J)$ gives $h L_h = \sum_{ij\notin M} x_{ij} (F_{h-1})_{ij}$ with zero contribution from differentiating $D$ because $F_{ii}=0$.
+
+The key structural discovery is the \emph{odd-cut Schur complement mechanism} (Figure~\ref{fig:overview}(a)). For any odd vertex set $S$ crossed by a single matched edge $pq\in M$, scaling every edge of $\delta S$ (including $pq$) by an indeterminate $t$ and eliminating the complementary block $B$ produces a $2\times 2$ Schur complement whose off-diagonal entry is $h = t - b^\top B^{-1} c = t h_0$ with $h_0(0)=1$. Because the inverse diagonal vanishes, the diagonal entries of the $2\times 2$ block vanish identically, and the remaining diagonal equations take the form $(B^{-1})_{ii} + 2(B^{-1}b)_i(B^{-1}c)_i/h = 0$. Cross-shore entries of $B^{-1}$ vanish at $t=0$, so the numerator is divisible by $t$, cancelling the pole $1/h$ completely! Hence $L\in \Q[t][[x]]$, meaning every nonzero monomial $x^u$ of $L$ satisfies $v(\delta S)\ge 0$ for every tight odd cut $S$ of Edmonds' perfect matching polytope, placing its extended direction $v$ inside the tangent cone of the polytope at $M$.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,>=Latex,font=\small]
+% --- Left Panel (a): Odd-Cut Schur Complement ---
+\begin{scope}[shift={(0,0)}]
+\node[anchor=west,font=\bfseries\footnotesize,text=ink] at (0,4.10) {(a) Odd-cut Schur complement ($v(\delta S) \ge 0$)};
+\draw[rounded corners=5pt,fill=ink!5,draw=ink!55,dashed] (0.05,1.15) rectangle (2.65,3.70);
+\draw[rounded corners=5pt,fill=jade!5,draw=jade!55,dashed] (4.15,1.15) rectangle (6.75,3.70);
+\node[anchor=west,font=\scriptsize\bfseries,text=ink] at (0.20,3.46) {$S$ (odd)};
+\node[anchor=east,font=\scriptsize\bfseries,text=jade] at (6.60,3.46) {$\bar{S}$ (odd)};
+
+% Internal matched pairs in B
+\node[circle,fill=ink!20,draw=ink,inner sep=1.7pt] (s1) at (0.55,1.70) {};
+\node[circle,fill=ink!20,draw=ink,inner sep=1.7pt] (s2) at (1.45,1.70) {};
+\draw[very thick,ink] (s1)--(s2);
+\node[circle,fill=ink!20,draw=ink,inner sep=1.7pt] (s3) at (0.55,2.40) {};
+\node[circle,fill=ink!20,draw=ink,inner sep=1.7pt] (s4) at (1.45,2.40) {};
+\draw[very thick,ink] (s3)--(s4);
+\node[font=\scriptsize,text=ink!80] at (1.05,1.35) {block $B_S$};
+
+\node[circle,fill=jade!20,draw=jade,inner sep=1.7pt] (t1) at (5.35,1.70) {};
+\node[circle,fill=jade!20,draw=jade,inner sep=1.7pt] (t2) at (6.25,1.70) {};
+\draw[very thick,jade] (t1)--(t2);
+\node[circle,fill=jade!20,draw=jade,inner sep=1.7pt] (t3) at (5.35,2.40) {};
+\node[circle,fill=jade!20,draw=jade,inner sep=1.7pt] (t4) at (6.25,2.40) {};
+\draw[very thick,jade] (t3)--(t4);
+\node[font=\scriptsize,text=jade!80] at (5.75,1.35) {block $B_{\bar{S}}$};
+
+% Unique crossing matched edge p-q
+\node[circle,fill=rust!25,draw=rust,thick,inner sep=2.0pt,label={[font=\scriptsize,text=rust]left:$p$}] (p) at (2.25,3.02) {};
+\node[circle,fill=rust!25,draw=rust,thick,inner sep=2.0pt,label={[font=\scriptsize,text=rust]right:$q$}] (q) at (4.55,3.02) {};
+\draw[line width=1.5pt,rust] (p)--(q);
+\node[font=\scriptsize\bfseries,text=rust] at (3.40,3.30) {$pq\in M$ (scale $t$)};
+
+% Crossing off-matching edges (clean horizontal spacing, zero overlap)
+\draw[dashed,thick,ink!70] (s4)--(t3);
+\node[font=\scriptsize,text=ink!85,fill=white,inner sep=1pt] at (3.40,2.60) {$t x_e$};
+\draw[dashed,thick,ink!70] (s2)--(t1);
+\node[font=\scriptsize,text=ink!85,fill=white,inner sep=1pt] at (3.40,1.46) {$t x_{e'}$};
+\draw[thin,ink!45] (p)--(s4) (q)--(t3);
+
+% Bottom summary box
+\node[draw=ink!50,rounded corners=3pt,fill=ink!3,minimum width=6.30cm,align=center,font=\scriptsize,inner sep=4pt] at (3.40,0.32)
+{Eliminate $B$: $h = t - b^\top B^{-1}c = t h_0$\\[1.5pt]
+cross $(B^{-1})_{ij}\in t\Q[t] \Rightarrow L\in\Q[t][[x]] \Rightarrow v(\delta S)\ge 0$.};
+\end{scope}
+
+% --- Right Panel (b): Pfaffian-Cancellation Trap vs NC^2 Certification ---
+\begin{scope}[shift={(7.35,0)}]
+\node[anchor=west,font=\bfseries\footnotesize,text=ink] at (0,4.10) {(b) Pfaffian-cancellation trap ($K_4$) \& $\NC^2$ check};
+
+% K4 diagram
+\node[circle,fill=ink!15,draw=ink,inner sep=1.5pt,font=\scriptsize] (v0) at (0.45,3.25) {$0$};
+\node[circle,fill=ink!15,draw=ink,inner sep=1.5pt,font=\scriptsize] (v1) at (1.95,3.25) {$1$};
+\node[circle,fill=ink!15,draw=ink,inner sep=1.5pt,font=\scriptsize] (v2) at (0.45,1.75) {$2$};
+\node[circle,fill=ink!15,draw=ink,inner sep=1.5pt,font=\scriptsize] (v3) at (1.95,1.75) {$3$};
+
+\draw[thick,jade] (v0)--node[above,font=\scriptsize]{$0$}(v1);
+\draw[thick,jade] (v2)--node[below,font=\scriptsize]{$0$}(v3);
+\draw[thick,jade] (v0)--node[left,font=\scriptsize]{$0$}(v2);
+\draw[thick,jade] (v1)--node[right,font=\scriptsize]{$0$}(v3);
+\draw[thick,rust,dashed] (v0)--(v3);
+\draw[thick,rust,dashed] (v1)--(v2);
+\node[font=\scriptsize,text=rust,fill=white,inner sep=1pt] at (1.20,2.50) {$w=1$};
+
+% Arrow from K4 into trap box
+\draw[->,thick,ink!70] (2.34,2.50)--(2.72,2.50);
+
+% Algebraic trap explanation
+\node[draw=rust!60,rounded corners=3pt,fill=rust!5,anchor=west,align=left,font=\scriptsize,inner sep=4.5pt] (trap) at (2.78,2.50)
+{$M_1\!=\!\{01,23\}$ ($+1$, cost $0$)\\
+$M_2\!=\!\{02,13\}$ ($-1$, cost $0$)\\
+$M_3\!=\!\{03,12\}$ ($+1$, cost $2$)\\[2pt]
+$\Pf A(z) = 1 - 1 + z^2 = z^2$\\
+$\det A(z) = z^4$ extracts $M_3$!};
+
+% Certification box
+\node[draw=jade!70,rounded corners=3pt,fill=jade!6,minimum width=6.30cm,align=center,font=\scriptsize,inner sep=4pt] (cert) at (3.65,0.32)
+{Schulz--Newton $\NC^2$ check on candidate $M_3$:\\[1.5pt]
+$h L_h$ finds $\mu = -1 < 0$ ($d=2$, count $2$) $\Rightarrow$ \textbf{REJECT}.};
+
+\draw[->,thick,ink!75] (trap.south) -- (trap.south |- cert.north);
+\end{scope}
+\end{tikzpicture}
+\caption{Left: scaling every edge across a tight odd cut $S$ by $t$ makes the Schur-complement denominator $h = t h_0$ cancel against cross-shore entries of $B^{-1}$, forcing $v(\delta S)\ge 0$. Right: on weighted $K_4$, opposite Pfaffian signs cancel the two optimal matchings $M_1, M_2$ so $\det A(z)=z^4$ exposes the suboptimal candidate $M_3$; the zero-diagonal-inverse series $L$ at $M_3$ certifies $\mu = -1 < 0$ and rejects $M_3$ in $\NC^2$.}\label{fig:overview}
+\end{figure}
+
+Decomposing $v$ into simple $M$-alternating cycles immediately proves that at the lexicographic minimum $(\mu,d)$ of $(j/(2h), h)$ across nonzero terms $s^h z^j$ of $h L_h$, every contributing monomial has unit loads and equals a single shortest minimum-mean simple cycle with exact coefficient $+1$, so no cancellation can occur at the minimizer even though higher terms of $L$ can be negative (as we exhibit on a $26$-vertex Petersen subdivision). Maintaining both $F\equiv K^{-1}$ and $V\equiv U^{-1}$ (where $U_{ij}=-F_{ij}^2$ is the Jacobian of $D\mapsto\diag(K^{-1})$) via quadratic Schulz updates modulo $2^b$ computes $F\bmod s^m$ and $h L_h$ in $O(\log n)$ rounds of $O(1)$ matrix multiplications, placing evaluation, candidate extraction, and certification in logspace-uniform $\NC^2$ (Figure~\ref{fig:overview}(b)). Finally, reweighting shifts the shortest minimum-mean cycles into the unique first positive gap $g'=d$, where $2\times 2$ orientation minors of $F$, parallel tight-cut uncrossing, balanced interval trees on unique-perfect-matching quotients, and parallel tree contraction recover a witness cycle and compute the closed endpoint count at $a_0+2g$ in $\NC^3$.
+
+\section{The Zero-Diagonal-Inverse Power Series and Tight Odd-Cut Support}\label{sec:series}
+
+Fix an undirected graph $G=(V,E)$ on an even number $n=2m$ of vertices and any perfect matching $M$ of $G$. Write $i^*$ for the $M$-mate of vertex $i\in V$, and let $J$ be the $n\times n$ symmetric permutation matrix with $J_{i,i^*}=1$ and all other entries zero, so $J^2 = I$. Assign to every off-matching edge $e=ij\notin M$ a commuting indeterminate $x_e = x_{ij} = x_{ji}$, and form the symmetric matrix $A$ with $A_{ij}=x_{ij}$ for $ij\in E\setminus M$ and $A_{ij}=0$ otherwise. Work in the formal power series ring $\Q[[x]]$ (graded by total degree in the variables $x_e$).
+
+\begin{lemma}[Existence, uniqueness, integrality, and Catalan bound]\label{lem:series-exist}
+There exists a unique diagonal formal power series matrix $D\in \Q[[x]]^{n\times n}$ with $D_0 = 0$ such that
+\begin{equation}\label{eq:KFD}
+K = J - A + D, \qquad F = K^{-1}, \qquad F_{ii} = 0 \quad (i\in V).
+\end{equation}
+Both $F$ and $D$ have integer coefficients. Writing $F_h, D_h$ for their homogeneous parts of degree $h$, we have $F_0 = J$, and for every $h\ge 1$,
+\begin{equation}\label{eq:recurrence}
+T_h = J A F_{h-1} - \sum_{b=1}^{h-1} J D_b F_{h-b}, \qquad
+D_h(i,i) = T_h(i^*,i^*), \qquad F_h = T_h - J D_h J.
+\end{equation}
+Moreover, letting $\|P\|_1$ denote the sum of absolute values of coefficients of a polynomial $P\in \Z[x]$ and $\|X\|_\infty = \max_{i,j}\|X_{ij}\|_1$, we have for all $h\ge 1$,
+\begin{equation}\label{eq:catalan-bound}
+\max\bigl(\|F_h\|_\infty, \|D_h\|_\infty\bigr) \le B_h \le n^h 2^{h-1} C_{h-1} \le (8n)^h,
+\end{equation}
+where $B_0 = 1$, $B_h = n B_{h-1} + \sum_{b=1}^{h-1} B_b B_{h-b}$, and $C_k = \frac{1}{k+1}\binom{2k}{k}$ is the $k$-th Catalan number.
+\end{lemma}
+
+\begin{proof}
+Multiplying $K F = I$ on the left by $J$ (using $J^2=I$) gives $F = J + J(A - D)F$. Equating homogeneous parts of degree $0$ gives $F_0 = J$, whose diagonal is zero since $i\ne i^*$. Equating homogeneous parts of degree $h\ge 1$ gives
+\[
+F_h = J A F_{h-1} - \sum_{b=1}^{h-1} J D_b F_{h-b} - J D_h J = T_h - J D_h J.
+\]
+Since $D_h$ is diagonal, $(J D_h J)_{ij} = \delta_{ij} D_h(i^*,i^*)$. Hence $F_h$ has zero diagonal if and only if $D_h(i^*,i^*) = T_h(i,i)$ for all $i\in V$, i.e., $D_h(i,i) = T_h(i^*,i^*)$, in which case $F_h$ is obtained from $T_h$ simply by erasing its diagonal entries. This establishes existence, uniqueness, and integrality of $D$ and $F$ by induction on $h$.
+
+For the coefficient bound~\eqref{eq:catalan-bound}, left multiplication by $J$ permutes rows and preserves $\|\cdot\|_\infty$. Each row of $A$ has at most $n-2 < n$ nonzero entries, each a single monomial of $\ell_1$-norm $1$, so $\|J A F_{h-1}\|_\infty \le n \|F_{h-1}\|_\infty$. Each $D_b$ is diagonal, so $(J D_b F_{h-b})_{ij} = (D_b)_{i^*i^*}(F_{h-b})_{i^*j}$ has a single summand, giving $\|J D_b F_{h-b}\|_\infty \le \|D_b\|_\infty \|F_{h-b}\|_\infty$. Since erasing the diagonal or reading diagonal entries cannot increase $\|\cdot\|_\infty$, induction yields $\max(\|F_h\|_\infty, \|D_h\|_\infty) \le B_h$ for all $h\ge 0$.
+
+Write $B_h = n^h a_h$ for $h\ge 1$. Then $a_1 = 1$ and $a_h = a_{h-1} + \sum_{b=1}^{h-1} a_b a_{h-b}$ for $h\ge 2$. We prove $a_h \le 2^{h-1} C_{h-1}$ by induction on $h$. The base $h=1$ holds with $a_1 = 1 = 2^0 C_0$. For $h\ge 2$, using the Catalan recurrence $\sum_{k=0}^{h-2} C_k C_{h-2-k} = C_{h-1}$ and the monotonicity $C_{h-2} \le C_{h-1}$,
+\[
+a_h \le 2^{h-2} C_{h-2} + \sum_{b=1}^{h-1} 2^{b-1} C_{b-1} \cdot 2^{h-b-1} C_{h-b-1}
+= 2^{h-2} C_{h-2} + 2^{h-2} C_{h-1} \le 2^{h-1} C_{h-1}.
+\]
+Since $C_{h-1} = \frac{1}{h}\binom{2h-2}{h-1} \le 4^{h-1}$, we obtain $B_h \le n^h 2^{h-1} C_{h-1} \le n^h 8^{h-1} \le (8n)^h$.
+\end{proof}
+
+Define the scalar formal power series (with constant term zero)
+\begin{equation}\label{eq:L-def}
+L = -\tfrac{1}{2}\log\bigl(\det K / \det J\bigr) = \sum_{h\ge 1} L_h \in \Q[[x]].
+\end{equation}
+Differentiating $\log\det K$ with respect to $x_{ij}$ (for an unordered edge $ij\notin M$) using Jacobi's formula $\partial(\log\det K)/\partial x_{ij} = \operatorname{tr}(K^{-1} \partial K / \partial x_{ij}) = \operatorname{tr}(F \partial K / \partial x_{ij})$ yields
+\begin{equation}\label{eq:hLh}
+\frac{\partial L}{\partial x_{ij}} = F_{ij}, \qquad
+h L_h = \sum_{ij\in E\setminus M} x_{ij} (F_{h-1})_{ij} \quad (h\ge 1).
+\end{equation}
+Indeed, $\partial(-A)/\partial x_{ij}$ has entries $-1$ at $(i,j)$ and $(j,i)$, contributing $-2 F_{ij}$ to the trace (by symmetry of $F$), which multiplied by $-\frac{1}{2}$ equals $F_{ij}$; meanwhile $\partial D / \partial x_{ij}$ is diagonal and contributes $\sum_v F_{vv} (\partial D_{vv}/\partial x_{ij}) = 0$ because $F_{vv}=0$. Euler's homogeneous function identity then gives the second equation in~\eqref{eq:hLh}. In particular, $h L_h$ has integer coefficients for every $h\ge 1$.
+
+\begin{lemma}[Support lemma: balance and tight odd cuts]\label{lem:support}
+Let $x^u$ be any monomial with nonzero coefficient in $L$. For each vertex $i\in V$, define its load $\rho_i = \sum_{e\in E\setminus M:\, i\in e} u_e$. Then:
+\begin{enumerate}[label=\textup{(\arabic*)}]
+\item \textup{(Balance)} $\rho_i = \rho_{i^*}$ for every $i\in V$.
+\item \textup{(Tight odd cuts)} Extend $u$ to a vector $v\in \Z^E$ by setting $v_e = u_e$ for $e\notin M$ and $v_{ii^*} = -\rho_i$ for $ii^*\in M$. Then for every odd vertex set $S\subseteq V$ crossed by exactly one edge of $M$,
+\begin{equation}\label{eq:oddcut}
+v(\delta S) := \sum_{e\in \delta S} v_e \ge 0.
+\end{equation}
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+For (1), choose nonzero formal scalars $r_i$ satisfying $r_i r_{i^*} = 1$ for all $i\in V$, and form $R = \diag(r_1,\dots,r_n)$. Conjugating $K$ to $R K R$ fixes $R J R = J$, sends $x_{ij} \mapsto r_i r_j x_{ij}$, preserves diagonal form of $R D R$, and maps $F = K^{-1}$ to $R^{-1} F R^{-1}$, which still has zero diagonal. By uniqueness in Lemma~\ref{lem:series-exist}, $R K(x) R$ is the solution matrix for the scaled variables, and $\det(R K R)/\det J = (\det R)^2 \det K / \det J = \det K / \det J$ since $\det R = \prod_{ii^*\in M} (r_i r_{i^*}) = 1$. Hence $L$ is invariant under $x_{ij}\mapsto r_i r_j x_{ij}$. Since the pair variables $r_i$ (one per matched pair) are algebraically independent, every monomial $x^u$ appearing in $L$ has $\rho_i - \rho_{i^*} = 0$.
+
+For (2), fix an odd set $S\subseteq V$ with unique crossing matched edge $pq\in M$, where $p\in S$ and $q\notin S$. Introduce an indeterminate $t$ and work temporarily over the field $\Q(t)$. Scale every edge of $\delta S$ by $t$, \emph{including} the matched edge $pq$: specifically, replace $J_{pq}=J_{qp}=1$ by $t$ and $x_e$ by $t x_e$ for $e\in \delta S\setminus\{pq\}$, and solve again for the diagonal $D^{(t)}$ making $(K^{(t)})^{-1}$ have zero diagonal. Equivalently, substitute
+\[
+x_e \longmapsto t^{\one[e\in \delta S] - \one[p\in e]} x_e \qquad (e\in E\setminus M)
+\]
+into the original system~\eqref{eq:KFD}, then multiply row~$p$ and column~$p$ by $t$. This preserves the zero-diagonal-inverse condition and scales the $(p,q)$ and $(q,p)$ entries to $t$, so by uniqueness it produces the exact matrix $K^{(t)}$. For any balanced monomial $x^u$, the exponent of $t$ in $\prod_{e\notin M} (t^{\one[e\in\delta S]-\one[p\in e]} x_e)^{u_e}$ equals $\sum_{e\in\delta S\setminus M} u_e - \rho_p = v(\delta S)$. Moreover, $\det K^{(t)}(0) = t^2 \det J$, so dividing $\det K^{(t)}$ by $\det K^{(t)}(0)$ removes the factor $t^2$ from multiplying row and column~$p$ by $t$. Thus
+\[
+L^{(t)} := -\tfrac{1}{2}\log\bigl(\det K^{(t)} / \det K^{(t)}(0)\bigr)
+= \sum_u \bigl([x^u]L\bigr) t^{v(\delta S)} x^u.
+\]
+It therefore suffices to prove that $L^{(t)} \in \Q[t][[x]]$ (only nonnegative powers of $t$ occur).
+
+Partition $K^{(t)}$ by separating $\{p,q\}$ from $V' = V\setminus\{p,q\}$:
+\[
+K^{(t)} = \begin{pmatrix}
+D^{(t)}_{pp} & t & b^\top \\
+t & D^{(t)}_{qq} & c^\top \\
+b & c & B
+\end{pmatrix},
+\]
+where $B$ is the principal submatrix on $V'$ and $b,c$ are the off-diagonal attachment columns of $p,q$ (each of positive $x$-degree). Notice that $B(0)$ is the mate permutation matrix restricted to $V'$, which acts purely within $S\setminus\{p\}$ and within $\bar{S}\setminus\{q\}$. Eliminating $B$ gives the $2\times 2$ Schur complement
+\[
+\Sigma = \begin{pmatrix}
+D^{(t)}_{pp} - b^\top B^{-1} b & h \\
+h & D^{(t)}_{qq} - c^\top B^{-1} c
+\end{pmatrix}, \qquad h = t - b^\top B^{-1} c.
+\]
+The top-left $2\times 2$ block of $(K^{(t)})^{-1}$ is $\Sigma^{-1}$. Since a $2\times 2$ invertible matrix has zero diagonal if and only if its inverse has zero diagonal, we must have
+\[
+D^{(t)}_{pp} = b^\top B^{-1} b, \qquad D^{(t)}_{qq} = c^\top B^{-1} c,
+\]
+whence $\Sigma^{-1} = \begin{pmatrix}0 & h^{-1}\\ h^{-1} & 0\end{pmatrix}$. By standard block matrix inversion, the bottom-right block of $(K^{(t)})^{-1}$ is $B^{-1} + B^{-1}\begin{pmatrix}b & c\end{pmatrix} \Sigma^{-1} \begin{pmatrix}b^\top \\ c^\top\end{pmatrix} B^{-1}$, so its zero-diagonal equations on $i\in V'$ read
+\begin{equation}\label{eq:schur-diag}
+(B^{-1})_{ii} + \frac{2 (B^{-1} b)_i (B^{-1} c)_i}{h} = 0 \qquad (i\in V').
+\end{equation}
+Treat the diagonal entries of $B$ momentarily as indeterminates of positive $x$-order. Since $B(0)$ is a block-diagonal involution preserving the two shores $S\setminus\{p\}$ and $\bar{S}\setminus\{q\}$, expanding $B^{-1} = (I - B(0)(B(0)-B))^{-1} B(0)$ shows that all entries of $B^{-1}$ lie in $\Q[t][[x]]$, and every cross-shore entry $(B^{-1})_{uv}$ ($u\in S\setminus\{p\}$, $v\in \bar{S}\setminus\{q\}$) is divisible by $t$ (it vanishes at $t=0$ when all crossing edges are deleted). Likewise, every entry of $b$ on $\bar{S}\setminus\{q\}$ is divisible by $t$ (since $p\in S$), and every entry of $c$ on $S\setminus\{p\}$ is divisible by $t$ (since $q\in\bar{S}$). Therefore:
+\begin{itemize}
+\item Every entry of $B^{-1}b$ on $\bar{S}\setminus\{q\}$ is divisible by $t$, and every entry of $B^{-1}c$ on $S\setminus\{p\}$ is divisible by $t$.
+\item Consequently, $b^\top B^{-1} c$ is divisible by $t$ (every summand $b_u (B^{-1})_{uv} c_v$ crosses between $S\setminus\{p\}$ and $\bar{S}\setminus\{q\}$ at least once), so $h = t h_0$ where $h_0 \in \Q[t][[x]]$ has constant term $1$ in $x$.
+\item For every $i\in V'$, one of $i\in S\setminus\{p\}$ or $i\in \bar{S}\setminus\{q\}$ holds, so at least one of $(B^{-1}b)_i$ and $(B^{-1}c)_i$ is divisible by $t$.
+\end{itemize}
+Dividing numerator and denominator in~\eqref{eq:schur-diag} by $t$, the second summand is a formal power series in $\Q[t][[x]]$ of $x$-order at least $2$ (since $b,c$ each have order at least $1$). At each $x$-degree $h\ge 1$, the degree-$h$ part of the unknown diagonal of $B$ enters $(B^{-1})_{ii}$ linearly through the invertible mate permutation $-B(0)$ on $V'$, and does not enter the second summand at degree $h$ because $b,c$ already consume at least two $x$-degrees. By induction on $h$, \eqref{eq:schur-diag} solves uniquely for the diagonal of $B$ over $\Q[t][[x]]$, and hence $D^{(t)}_{pp}=b^\top B^{-1}b$ and $D^{(t)}_{qq}=c^\top B^{-1}c$ also lie in $\Q[t][[x]]$.
+
+Finally, $\det K^{(t)} = (\det\Sigma)(\det B) = -h^2 \det B = -t^2 h_0^2 \det B$. Since $\det K^{(t)}(0) = -t^2 \det B(0)$, we obtain
+\[
+\frac{\det K^{(t)}}{\det K^{(t)}(0)} = h_0^2 \frac{\det B}{\det B(0)} \in 1 + x\Q[t][[x]].
+\]
+Taking $-\frac{1}{2}\log$ yields $L^{(t)} \in \Q[t][[x]]$, proving~\eqref{eq:oddcut}. The argument remains valid verbatim if $S\setminus\{p\}$ or $\bar{S}\setminus\{q\}$ is empty.
+\end{proof}
+
+We now connect~\eqref{eq:oddcut} to the tangent cone of Edmonds' perfect matching polytope~\cite{edmonds65poly} and to the exact coefficient of simple alternating cycles. For completeness, we include the short self-contained proof of the polytope characterization.
+
+\begin{lemma}[Tangent-cone decomposition and unit simple-cycle coefficient]\label{lem:cone}
+Let $M$ be any perfect matching of $G=(V,E)$.
+\begin{enumerate}[label=\textup{(\arabic*)}]
+\item For every monomial $x^u$ with nonzero coefficient in $L$, its extended direction $v\in\Z^E$ from Lemma~\ref{lem:support} admits a nonnegative decomposition over simple $M$-alternating cycles $C$ of $G$:
+\begin{equation}\label{eq:cone-decomp}
+v = \sum_{N\ne M} \lambda_N (\chi_N - \chi_M) = \sum_{C} \gamma_C (\chi_{M\triangle C} - \chi_M),
+\qquad \lambda_N \ge 0,\quad \gamma_C \ge 0,
+\end{equation}
+where $\chi_N\in\{0,1\}^E$ is the incidence vector of $N$, and for every vertex $i\in V$,
+\begin{equation}\label{eq:load-sum}
+\rho_i = \sum_{N:\, ii^*\notin N} \lambda_N = \sum_{C:\, ii^*\in C} \gamma_C.
+\end{equation}
+\item For every simple $M$-alternating cycle $C$ of $G$, the monomial $x^{C\setminus M} = \prod_{e\in C\setminus M} x_e$ has exact coefficient $+1$ in $L$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+We first recall the proof of Edmonds' characterization~\cite{edmonds65poly}: in any loopless multigraph on an even number of vertices, the polytope $\mathcal{P}$ of vectors $y\in\R_{\ge 0}^E$ satisfying $y(\delta(v))=1$ for all $v\in V$ and $y(\delta(S))\ge 1$ for every odd $S\subseteq V$ is the convex hull of incidence vectors of perfect matchings. Necessity holds by parity. For sufficiency, since $\mathcal{P}$ is bounded it is the convex hull of its extreme points; let $y$ be an extreme point and induct on the even order $n$. Orders $n\in\{0,2\}$ are immediate. If some tight odd cut $S$ ($y(\delta S)=1$) has $|S|\ge 3$ and $|V\setminus S|\ge 3$, contract $S$ and $V\setminus S$ in turn (keeping edge identities across $\delta S$). Both contractions preserve the degree and odd-cut inequalities (since any odd cut in a contraction lifts to an odd cut in $G$), so by induction the projected vectors $y_1, y_2$ are convex combinations of perfect matchings on the two contractions with identical marginals on $\delta S$. Sampling the crossing edge $e\in\delta S$ according to its marginal $y_e$ and then independently sampling from the two conditional distributions given $e$ yields a convex combination of perfect matchings of $G$ whose marginal vector is $y$. Otherwise, no nontrivial odd cut is tight. Any nonzero degree-preserving perturbation supported on $E_+ = \{e : y_e > 0\}$ could be moved in both directions while staying in $\mathcal{P}$, contradicting extremality. Thus the unsigned vertex-edge incidence columns of $E_+$ are linearly independent. If $E_+$ has a degree-$1$ vertex, the degree equation forces its incident edge to have value $1$ and be isolated; every other component has minimum degree at least $2$ and, by column independence, at most as many edges as vertices, so it is a cycle. An even cycle admits a nonzero alternating perturbation, and an odd cycle violates its own odd-cut inequality (which gives $0\ge 1$). Thus every component of $E_+$ is an isolated edge of weight $1$, so $y$ is a perfect matching.
+
+Now let $x^u$ be a nonzero monomial of $L$ with extended vector $v$. By Lemma~\ref{lem:support}, $v(\delta(i)) = \rho_i - \rho_i = 0$ for every $i\in V$, $v_e = u_e \ge 0$ for all $e\notin M$, and $v(\delta S) \ge 0$ for every odd $S$ with $\chi_M(\delta S) = 1$. Since all remaining odd cuts have $\chi_M(\delta S) \ge 3$ and every $e\in M$ has $(\chi_M)_e = 1$, choosing $\varepsilon > 0$ sufficiently small makes $y = \chi_M + \varepsilon v \in \mathcal{P}$. Writing $y = \sum_N \alpha_N \chi_N$ with $\alpha_N \ge 0$ and $\sum_N \alpha_N = 1$, subtracting $\chi_M$, and setting $\lambda_N = \alpha_N / \varepsilon$ gives $v = \sum_{N\ne M} \lambda_N (\chi_N - \chi_M)$. For each $N\ne M$, the symmetric difference $N\triangle M$ decomposes into vertex-disjoint simple $M$-alternating cycles $C_1,\dots,C_t$, so $\chi_N - \chi_M = \sum_{r=1}^t (\chi_{M\triangle C_r} - \chi_M)$; collecting weights $\gamma_C = \sum_{N:\, C\subseteq N\triangle M} \lambda_N$ yields~\eqref{eq:cone-decomp}. Evaluating the coordinate $ii^*\in M$ gives $-\rho_i = v_{ii^*} = -\sum_{N:\, ii^*\notin N} \lambda_N = -\sum_{C:\, ii^*\in C} \gamma_C$, proving~\eqref{eq:load-sum}.
+
+For (2), fix any simple $M$-alternating cycle $C$ and set $x_e = 0$ for all $e\notin C\setminus M$. The graph reduces to the isolated even cycle $C$ together with isolated matched edges. Since $C$ is bipartite with $M\cap C$ joining the two color classes $U_1, U_2$, in block form $J - A = \begin{pmatrix}0 & M_C\\ M_C^\top & 0\end{pmatrix}$ where $M_C$ is a $d\times d$ matrix ($d=|C\setminus M|$) with two nonzero diagonals: $1$ on the matched edges and $-x_e$ on $C\setminus M$. Its inverse is $\begin{pmatrix}0 & (M_C^\top)^{-1}\\ M_C^{-1} & 0\end{pmatrix}$, which already has zero diagonal; hence $D=0$ is the unique solution. Moreover, $\det M_C = 1 - \prod_{e\in C\setminus M} x_e$ (the single cyclic permutation of length $d$ has sign $(-1)^{d-1}$ times $(-1)^d = -1$, up to an overall permutation sign matching $\det M_C(0)$), so $\det K / \det J = (\det M_C / \det M_C(0))^2 = \bigl(1 - \prod_{e\in C\setminus M} x_e\bigr)^2$. Taking $-\frac{1}{2}\log$ yields $-\log(1 - \prod_{e\in C\setminus M} x_e) = \sum_{r\ge 1} \frac{1}{r} \bigl(\prod_{e\in C\setminus M} x_e\bigr)^r$, whose coefficient at $r=1$ is $+1$.
+\end{proof}
+
+\begin{remark}[Negative coefficients and sharp endpoint of $L$]
+Although Lemma~\ref{lem:cone}(2) guarantees unit coefficient $+1$ on every simple alternating cycle, $L$ is \emph{not} coefficientwise nonnegative in general: on a $26$-vertex Petersen graph with two subdivided edges and $5$ isolated pairs (verified in Section~\ref{sec:verify}), the univariate specialization below exhibits $[s^{13} z^6]\sum_h h L_h = -104 < 0$ and $[s^{13} z^6]\exp(L) = -8 < 0$, arising because half the sum of the five $1$-spoke matching changes lies in the matching cone without being an integral combination of changes. Furthermore, even on a $4$-cycle with one cost-$1$ off-matching edge and two isolated pairs ($g=1$), $L = -\log(1 - s^2 z^2)$ gives $[s^4 z^4] L = \frac{1}{2}$ while no matching has cost $a_0+2g=2$. Thus $L$ alone counts matchings exactly on $[a_0, a_0+2g)$, while $a_0+2g$ requires subtracting load-$2$ repetitions (Section~\ref{sec:parallel}).
+\end{remark}
+
+\section{Division-Free Schulz--Newton Evaluation in \texorpdfstring{$\NC^2$}{NC2}}\label{sec:nc2}
+
+For a graph $G=(V,E)$ of even order $n=2m$, signed edge costs $w\colon E\to\Z$ with $W = \max_{e\in E}|w(e)| \le (n+2)^{O(1)}$, and a perfect matching $M$, specialize the off-matching variables by
+\begin{equation}\label{eq:spec}
+x_{ij} = s z^{c_{ij}}, \qquad c_{ij} = 2 w(ij) - w(ii^*) - w(jj^*) \qquad (ij\in E\setminus M).
+\end{equation}
+For any balanced monomial $x^u$ (so $\rho_i = \rho_{i^*}$), the resulting exponent of $z$ is
+\[
+\sum_{ij\notin M} u_{ij} (2w(ij) - w(ii^*) - w(jj^*))
+= 2 \sum_{ij\notin M} u_{ij} w(ij) - 2 \sum_{ii^*\in M} \rho_i w(ii^*) = 2\, w\cdot v,
+\]
+which is always an even integer. We compute $F \bmod s^m$ and $h L_h$ for $h=1,\dots,m$ over the ring
+\[
+R_H := (\Z / 2^b \Z)[z, z^{-1}][s] / (s^H), \qquad b := 100(n+2)^3,
+\]
+with $H \le m$. Because $|c_{ij}| \le 4W$, we say a polynomial matrix $X = \sum_{d=0}^{H-1} X_d(z) s^d$ over $R_H$ is \emph{$4W$-degree-bounded} if every nonzero $z^j$ appearing in $X_d(z)$ satisfies $|j| \le 4dW$. Clearly, the product of two $4W$-degree-bounded matrices over $R_H$ remains $4W$-degree-bounded, so every intermediate polynomial entry has at most $H(8mW+1) = \poly(n)$ nonzero $(s,z)$-monomials.
+
+\begin{proposition}[Schulz--Newton quadratic inverse maintenance in $\NC^2$]\label{prop:schulz}
+Given $G, w, M$ on $n=2m$ vertices with $W = \max_e |w(e)| \le (n+2)^{O(1)}$, deterministic logspace-uniform $\NC^2$ circuits compute $F\bmod s^m \bmod 2^b$ and all signed integer coefficients of $h L_h \in \Z[z, z^{-1}]$ for $h=1,\dots,m$.
+\end{proposition}
+
+\begin{proof}
+We first note the cost of basic arithmetic over $R_H$. Adding $K = \poly(n)$ integers of $b = \poly(n)$ bits modulo $2^b$ takes Boolean depth $O(\log(Kb)) = O(\log n)$ via a carry-save addition tree followed by a carry-lookahead adder; multiplying two $b$-bit integers modulo $2^b$ sums $b$ shifted partial products in depth $O(\log n)$. For two $4W$-degree-bounded $n\times n$ matrices $X,Y$ over $R_H$, each coefficient of $(XY)_{ij}$ at $(s^d, z^j)$ is a sum of at most $n \cdot H \cdot (8mW+1) = \poly(n)$ products of two $b$-bit integers modulo $2^b$. Evaluating all pairwise products in parallel and summing each coefficient via an iterated addition tree multiplies $X$ and $Y$ in Boolean depth $O(\log n)$ (logspace-uniform $\NC^1$).
+
+Let $K(D) = J - A + D$, let $Q(D) = \diag(K(D)^{-1})$ as a column vector, and define the Jacobian matrix $U(F)_{ij} = -(F_{ij})^2$. Differentiating $K F = I$ with respect to $D_{jj}$ gives $\partial F / \partial D_{jj} = -F E_{jj} F$, whose $i$-th diagonal entry is $-F_{ij} F_{ji} = -(F_{ij})^2 = U(F)_{ij}$. At $s=0$, $F_0 = J$, so $U(F)_0 = -J$, which is unimodular over $\Z$ with $(-J)^2 = I$. Since $F\in \Z[z^{\pm 1}][[s]]^{n\times n}$ by Lemma~\ref{lem:series-exist}, both $U(F)$ and $U(F)^{-1} = -(I + J(U(F)+J))^{-1} J$ have integer coefficients and are $4W$-degree-bounded.
+
+We compute $(D^{(r)}, F^{(r)}, V^{(r)})$ satisfying
+\begin{equation}\label{eq:sn-inv}
+D^{(r)} \equiv D,\qquad F^{(r)} \equiv K(D)^{-1},\qquad V^{(r)} \equiv U(F)^{-1} \pmod{s^r}
+\end{equation}
+in the exact integer ring $\Z[z^{\pm 1}][[s]]$ (evaluated through the ring homomorphism modulo $2^b$), doubling $r$ from $1$ to $m$. For $r=1$, initialize $D^{(1)} = 0$, $F^{(1)} = J$, and $V^{(1)} = -J$, which satisfy~\eqref{eq:sn-inv} modulo $s^1$. Given $(D^{(r)}, F^{(r)}, V^{(r)})$ for $r < m$, set $H = \min(m, 2r)$ and perform the following steps in $R_H$:
+\begin{enumerate}[label=\textup{Step \arabic*.},leftmargin=4.2em]
+\item Lift $F^{(r)}$ to $\widetilde{F} \gets F^{(r)}\bigl(2I - K(D^{(r)}) F^{(r)}\bigr) \pmod{s^H}$.
+\item Form the residual column vector $q \gets \diag(\widetilde{F}) \pmod{s^H}$, set $\delta \gets -V^{(r)} q \pmod{s^H}$, and update $D^{(H)} \gets D^{(r)} + \diag(\delta) \pmod{s^H}$.
+\item Lift $F^{(r)}$ to $F^{(H)} \gets F^{(r)}\bigl(2I - K(D^{(H)}) F^{(r)}\bigr) \pmod{s^H}$.
+\item If $H < m$, form $U^{(H)}_{ij} \gets -(F^{(H)}_{ij})^2 \pmod{s^H}$ and lift $V^{(r)}$ to $V^{(H)} \gets V^{(r)}\bigl(2I - U^{(H)} V^{(r)}\bigr) \pmod{s^H}$.
+\end{enumerate}
+
+We verify~\eqref{eq:sn-inv} modulo $s^H$ in $\Z[z^{\pm 1}][[s]]$. Since $D^{(r)} \equiv D \pmod{s^r}$ and $F^{(r)} \equiv K(D)^{-1} \pmod{s^r}$, the error $E_K := I - K(D^{(r)}) F^{(r)}$ satisfies $E_K \equiv 0 \pmod{s^r}$, so $E_K^2 \equiv 0 \pmod{s^H}$. Hence
+\[
+K(D^{(r)}) \widetilde{F} = (I - E_K)(I + E_K) = I - E_K^2 \equiv I \pmod{s^H},
+\]
+so $\widetilde{F} \equiv K(D^{(r)})^{-1} \pmod{s^H}$. In particular, $\widetilde{F}$ is symmetric modulo $s^H$ (as the inverse of a symmetric matrix) and satisfies $\widetilde{F} \equiv F \pmod{s^r}$, whence $q = \diag(\widetilde{F}) \equiv \diag(F) = 0 \pmod{s^r}$. Writing $\Delta := D - D^{(r)} \equiv 0 \pmod{s^r}$, we have $(\widetilde{F}\Delta)^2 \equiv 0 \pmod{s^H}$ and thus
+\[
+F = \bigl(K(D^{(r)}) + \Delta\bigr)^{-1} = \bigl(I + \widetilde{F}\Delta\bigr)^{-1} \widetilde{F} \equiv \widetilde{F} - \widetilde{F}\Delta\widetilde{F} \pmod{s^H}.
+\]
+Taking the diagonal and using symmetry of $\widetilde{F}$ gives $0 \equiv q - \diag(\widetilde{F}\Delta\widetilde{F}) = q + U(\widetilde{F})\Delta \pmod{s^H}$. Because $\widetilde{F}\equiv F\pmod{s^r}$, we have $U(\widetilde{F})\equiv U(F)\pmod{s^r}$, so $V^{(r)} U(\widetilde{F}) \equiv I \pmod{s^r}$. Since $\Delta\equiv 0\pmod{s^r}$, multiplying $U(\widetilde{F})\Delta \equiv -q \pmod{s^H}$ on the left by $V^{(r)}$ cancels the $O(s^r)$ error and yields $\Delta \equiv -V^{(r)}q = \delta \pmod{s^H}$, proving $D^{(H)} \equiv D \pmod{s^H}$. Consequently $D^{(H)}\equiv D^{(r)}\pmod{s^r}$, so $I - K(D^{(H)})F^{(r)} \equiv 0\pmod{s^r}$, and Step~3 gives $K(D^{(H)})F^{(H)} \equiv I \pmod{s^H}$, i.e., $F^{(H)} \equiv K(D)^{-1} \pmod{s^H}$. Finally, $U^{(H)}\equiv U(F)\pmod{s^H}$ implies $I - U^{(H)} V^{(r)} \equiv 0 \pmod{s^r}$, so Step~4 yields $V^{(H)} \equiv U(F)^{-1} \pmod{s^H}$.
+
+Because reduction modulo $2^b$ is a ring homomorphism and all four steps use only ring additions, subtractions, and multiplications on $4W$-degree-bounded matrices, at termination ($H=m$) the computed matrix $F^{(m)}$ agrees identically modulo $2^b$ with the exact integer series $F \bmod s^m$. There are $\ceil{\log_2 m} = O(\log n)$ doubling rounds, each executing at most $6$ matrix multiplications plus entrywise squaring and matrix-vector products over $R_H$, so the total Boolean depth is $O(\log^2 n)$. Evaluating $h L_h = \sum_{ij\notin M} x_{ij} (F_{h-1})_{ij} \pmod{2^b}$ by~\eqref{eq:hLh} takes one additional depth-$O(\log n)$ iterated addition.
+
+By Lemma~\ref{lem:series-exist}, every exact integer coefficient of $h L_h$ ($1\le h\le m$) has absolute value at most
+\[
+\binom{n}{2} \|F_{h-1}\|_\infty \le n^2 (8n)^{m-1} < 2^{100(n+2)^3 - 1} = 2^{b-1}
+\]
+for every even $n\ge 2$. Lifting each residue $r\in\{0,\dots,2^b-1\}$ to $r$ if $r < 2^{b-1}$ and $r - 2^b$ otherwise (depth $O(\log n)$) therefore recovers the exact signed integer coefficients of $h L_h$. All indexing and tree wiring depend only on $(n, W, b)$ and are generated in $O(\log(n+2))$ workspace.
+\end{proof}
+
+\begin{remark}
+Inverting $K$ and $U$ from scratch at each Newton step via repeated squaring of $(I+T)(I+T^2)\cdots$ also works division-free over $R_H$ in depth $O(\log^3 n)$ ($\NC^3$); quadratic Schulz maintenance of $(F^{(r)}, V^{(r)})$ removes one logarithmic factor cleanly with zero increase in $z$-degree or bit-length.
+\end{remark}
+
+We also record the two auxiliary $\NC^2$ primitives used in Section~\ref{sec:proofs}: the Schur/Berkowitz skew determinant over $(\Z/2^b\Z)[z]$ and self-contained exact fixed-point division.
+
+\begin{proposition}[Skew determinant and exact fixed-point division in $\NC^2$]\label{prop:det-div}
+\begin{enumerate}[label=\textup{(\arabic*)}]
+\item Let $T$ be an $n\times n$ matrix ($n$ even) with entries in $\{0, \pm z^e : 0 \le e \le 2W\}$ where $W \le (n+2)^{O(1)}$. Then the exact integer polynomial $\det(T) \in \Z[z]$ is computable in deterministic logspace-uniform $\NC^2$.
+\item Let $b = 100(n+2)^3$, let $1 \le d < 2^b$, and let $0 \le A < 2^{b-1}$ be an integer divisible by $d$. Then the exact integer quotient $A/d$ is computable in deterministic logspace-uniform $\NC^2$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+For (1), work modulo $2^b$ in $(\Z/2^b\Z)[z][u]/(u^{n+1})$. For each $k\in\{0,\dots,n-1\}$, partition the trailing principal submatrix $T[k..n-1]$ with top-left entry $a_k = T_{kk}$, off-diagonal vectors $b_k^\top, c_k$, and lower-right block $B_k = T[k+1..n-1]$. Eliminating the lower block yields the Schur identity~\cite{berkowitz84}
+\[
+\det(I - u T[k..n-1]) = \det(I - u B_k) \cdot f_k(u), \qquad
+f_k(u) := 1 - u a_k - u^2 b_k^\top \sum_{j=0}^{n-2} u^j B_k^j c_k \pmod{u^{n+1}}.
+\]
+For each $k$ in parallel, compute $B_k^{2^0}, B_k^{2^1}, \dots, B_k^{2^{\floor{\log_2 n}}}$ by $\floor{\log_2 n}$ repeated matrix squarings over $(\Z/2^b\Z)[z]$ (each matrix product has depth $O(\log n)$ since $z$-degrees stay at most $2nW = \poly(n)$, giving depth $O(\log^2 n)$), form every $B_k^j$ ($0\le j\le n-2$) via a binary product tree of at most $\ceil{\log_2 n}$ factors (depth $O(\log n \log\log n)$), and evaluate $f_k(u)$. Multiplying $f_0(u)\cdots f_{n-1}(u) \bmod u^{n+1}$ in a balanced binary tree of depth $\ceil{\log_2 n}$ (depth $O(\log n)$ per bivariate product) gives $\det(I - uT) \bmod u^{n+1} \bmod 2^b$ in total depth $O(\log^2 n)$. For even $n$,
+\[
+[u^n]\det(I - uT) = (-1)^n \det(T) = \det(T).
+\]
+Every coefficient of $\det(T)$ has absolute value at most $n! < 2^{b-1}$, so signed lifting modulo $2^b$ recovers $\det(T)\in\Z[z]$ exactly.
+
+For (2), let $k = \floor{\log_2 d} + 1$ so that $d' := d / 2^k \in [1/2, 1)$. Set precision $B := 2b + 8$ and $K := \ceil{\log_2(2b+4)} = O(\log n)$. Initialize $y_0 = 1$ (stored as the integer $2^B$) and iterate for $r = 0, \dots, K-1$ in fixed-point binary arithmetic with floor truncation to multiples of $2^{-B}$:
+\[
+\widehat{p}_r = \floor{2^B d' y_r}/2^B, \qquad
+y_{r+1} = \floor{2^B y_r (2 - \widehat{p}_r)}/2^B.
+\]
+Put $\varepsilon_r = |1 - d' y_r|$. Initially $\varepsilon_0 = 1 - d' \le 1/2$. Whenever $\varepsilon_r \le 1/2$, we have $d' y_r \le 3/2$ and $y_r \le 3$, and writing $d' y_r - \widehat{p}_r = \eta_1 \in [0, 2^{-B}]$ and $y_r(2-\widehat{p}_r) - y_{r+1} = \eta_2 \in [0, 2^{-B}]$ yields
+\[
+\varepsilon_{r+1} = \bigl|(1 - d' y_r)^2 - d' y_r \eta_1 + d' \eta_2\bigr| \le \varepsilon_r^2 + 3\cdot 2^{-B}.
+\]
+By induction on $r$, $\varepsilon_r \le \max\bigl(\frac{4}{5}(5/8)^{2^r},\, 2^{-b-2}\bigr)$: indeed, if $\varepsilon_r \le 2^{-b-2}$ then $\varepsilon_{r+1} \le 2^{-2b-4} + 3\cdot 2^{-2b-8} < 2^{-b-2}$; if $\varepsilon_r > 2^{-b-2}$ then $3\cdot 2^{-2b-8} = \frac{3}{16}(2^{-b-2})^2 < \frac{1}{4}\varepsilon_r^2$, so $\varepsilon_{r+1} < \frac{5}{4}\varepsilon_r^2 \le \frac{4}{5}(5/8)^{2^{r+1}}$. At $r=K$, since $\log_2(8/5) > 1/2$, we have $(5/8)^{2^K} \le (5/8)^{2b+4} < 2^{-b-2}$, hence $\varepsilon_K \le 2^{-b-2}$. Thus
+\[
+\left|\frac{A y_K}{2^k} - \frac{A}{d}\right| = \frac{A}{d}\,\varepsilon_K \le A\cdot 2^{-b-2} < 2^{b-1}\cdot 2^{-b-2} = \frac{1}{8} < \frac{1}{2}.
+\]
+Rounding $A y_K / 2^k$ to the nearest integer recovers the exact quotient $A/d$. Each of the $K=O(\log n)$ rounds performs two $O(b)$-bit integer multiplications and bit shifts (depth $O(\log n)$), giving logspace-uniform $\NC^2$.
+\end{proof}
+
+\section{Signed Minimum-Mean Cycles and Unpromised Weighted Uniqueness}\label{sec:proofs}
+
+\subsection{Proof of Theorem~\ref{thm:minmean}, Parts (1)--(2)}
+
+Let $G=(V,E)$ be a graph on $n=2m$ vertices with signed integer edge costs $w\colon E\to\Z$ and supplied perfect matching $M$. If $n=0$, immediately report that no $M$-alternating cycle exists and that $M=\varnothing$ is uniquely optimal. Otherwise run Proposition~\ref{prop:schulz} to obtain the exact signed integer coefficients $c_{h,j} := [z^j](h L_h) \in \Z$ for all $1\le h\le m$ and $|j|\le 4mW$.
+
+Test nonzeroness directly on the signed lifted integers $c_{h,j}$ (in $\NC^1$ via an OR-tree over the $b$ bits of each coefficient), forming the set of active index pairs
+\[
+\mathcal{I} := \bigl\{(h,j) : 1 \le h \le m,\; |j|\le 4mW,\; c_{h,j} \ne 0\bigr\}.
+\]
+If $\mathcal{I} = \varnothing$, report that $G$ has no $M$-alternating cycle (so $M$ is the unique perfect matching and is uniquely optimal). Otherwise, every $(h,j)\in\mathcal{I}$ has $j$ even (as $j = 2 w\cdot v$), and we find the unique pair $(d, j^*) \in \mathcal{I}$ minimizing
+\begin{equation}\label{eq:lexmin}
+\left(\frac{j}{2h},\; h\right)
+\end{equation}
+lexicographically. Comparing any two pairs $(h_1, j_1), (h_2, j_2)\in\mathcal{I}$ uses exact integer cross-multiplication $j_1 h_2 \lessgtr j_2 h_1$ (breaking ties by $h_1 < h_2$), which takes depth $O(\log n)$ for all pairs in parallel; taking the pairwise minimum across $|\mathcal{I}| = \poly(n)$ pairs finds $(d, j^*)$ in $\NC^1$. Set $\mu = j^*/(2d)$ and apply the exact $\NC^2$ division of Proposition~\ref{prop:det-div}(2) \emph{only} to the positive integer $c_{d,j^*}$ divided by $d$, returning $(\mu, d, c_{d,j^*}/d)$.
+
+\begin{proof}[Proof of correctness for Theorem~\ref{thm:minmean}(1)--(2)]
+Suppose first that $G$ has no $M$-alternating cycle. Then $M$ is the only perfect matching, so the cone in Lemma~\ref{lem:cone}(1) is empty; hence $L\equiv 0$ and $\mathcal{I}=\varnothing$.
+
+Now suppose $G$ admits at least one $M$-alternating cycle, and let $(\mu_0, d_0)$ be the lexicographic minimum of $(b(C)/d(C), d(C))$ over all simple $M$-alternating cycles $C$ of $G$, attained by $r_0 \ge 1$ unoriented simple cycles. Consider any monomial $x^u$ with nonzero coefficient in $L$ of $s$-degree $h = \sum_{e\notin M} u_e \ge 1$ and $z$-exponent $j = 2 w\cdot v$. Applying the decomposition~\eqref{eq:cone-decomp}--\eqref{eq:load-sum} of Lemma~\ref{lem:cone}(1) with $\gamma_C \ge 0$, we have
+\[
+h = \sum_{e\notin M} u_e = \sum_{C} \gamma_C d(C), \qquad
+\frac{j}{2} = w\cdot v = \sum_{C} \gamma_C b(C), \qquad
+\sum_{C} \gamma_C \ge \max_{i\in V} \rho_i \ge 1,
+\]
+where the last inequality holds because $h\ge 1$ forces some vertex load $\rho_i$ (a positive integer) to be at least $1$. Consequently,
+\[
+\frac{j}{2h} = \frac{\sum_C \gamma_C b(C)}{\sum_C \gamma_C d(C)}
+= \frac{\sum_C \gamma_C d(C)\cdot \bigl(b(C)/d(C)\bigr)}{\sum_C \gamma_C d(C)} \ge \mu_0.
+\]
+Equality $j/(2h) = \mu_0$ holds if and only if every cycle $C$ with $\gamma_C > 0$ has $b(C)/d(C) = \mu_0$, and therefore has $d(C) \ge d_0$. In that case,
+\[
+h = \sum_C \gamma_C d(C) \ge d_0 \sum_C \gamma_C \ge d_0 \max_{i\in V} \rho_i \ge d_0.
+\]
+Thus every monomial contributing to $\mathcal{I}$ satisfies $(j/(2h), h) \ge_{\mathrm{lex}} (\mu_0, d_0)$, and equality $(j/(2h), h) = (\mu_0, d_0)$ forces $\max_{i\in V} \rho_i = 1$ and $h = d_0$. Since every load $\rho_i$ is in $\{0,1\}$, the support of $x^u$ together with the matched edges of load $1$ is a vertex-disjoint union of simple $M$-alternating cycles $C_1,\dots,C_t$ with $\sum_{q=1}^t d(C_q) = h = d_0$ and $\sum_{q=1}^t b(C_q) = j/2 = \mu_0 d_0$. By the same averaging argument, each $C_q$ has mean at least $\mu_0$, forcing every $C_q$ to have mean $\mu_0$ and hence $d(C_q)\ge d_0$; therefore $t=1$, and $x^u = x^{C\setminus M}$ for a single shortest minimum-mean simple cycle $C$ attaining $(\mu_0, d_0)$.
+
+By Lemma~\ref{lem:cone}(2), every such cycle $C$ contributes $+1$ to $L_{d_0}$ and hence $+d_0$ to $d_0 L_{d_0}$ at $z^{2\mu_0 d_0}$. Since no other monomial has $(j/(2h), h) \le_{\mathrm{lex}} (\mu_0, d_0)$, there is zero cancellation at $(d_0, 2\mu_0 d_0)$: we have $c_{d_0, 2\mu_0 d_0} = d_0 r_0 > 0$, so $(d_0, 2\mu_0 d_0)\in\mathcal{I}$ is the unique lexicographic minimum in~\eqref{eq:lexmin}. Thus $(\mu, d) = (\mu_0, d_0)$ and $c_{d,j^*}/d = r_0$.
+
+For Part~(2), every perfect matching $N\ne M$ differs from $M$ by a nonempty disjoint union of simple $M$-alternating cycles $C_1,\dots,C_t$, with $w(N)-w(M) = \sum_{q=1}^t b(C_q)$. Hence a strictly cheaper matching exists iff $\mu < 0$; a second matching of cost $\le w(M)$ exists iff $\mu \le 0$; and $M$ is uniquely optimal iff either $\mathcal{I}=\varnothing$ or $\mu > 0$. Combining Propositions~\ref{prop:schulz} and~\ref{prop:det-div}(2) places Parts~(1) and~(2) in logspace-uniform $\NC^2$.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:unique} and Corollary~\ref{cor:uniquepm}}
+
+\begin{proof}[Proof of Theorem~\ref{thm:unique}]
+Handle boundary cases first: if $n$ is odd, immediately reject; if $n=0$, accept and return $M=\varnothing$; if $n\ge 2$ and $E=\varnothing$, immediately reject (before shifting edge weights).
+
+Now assume $n\ge 2$ is even and $E\ne\varnothing$. Let $w_{\min} = \min_{e\in E} w(e)$ (computed in $\NC^1$) and define shifted nonnegative edge weights $\widetilde{w}(e) = w(e) - w_{\min} \in [0, 2W]$. Construct the $n\times n$ skew-symmetric polynomial matrix $T$ over $\Z[z]$ with $T_{uv} = z^{\widetilde{w}(uv)}$ and $T_{vu} = -z^{\widetilde{w}(uv)}$ for $uv\in E$ with $u < v$, and $T_{uv}=0$ otherwise. For every $e\in E$, let $T^{(e)}$ denote the same matrix with edge $e$ deleted. Using Proposition~\ref{prop:det-div}(1) in parallel, compute the exact polynomials $P(z) = \det(T)$ and $P_e(z) = \det(T^{(e)})$ for all $e\in E$ in logspace-uniform $\NC^2$.
+
+If $P(z) \equiv 0$, reject. Otherwise let $d_{\min}$ be the smallest exponent with nonzero coefficient in $P(z)$. If $[z^{d_{\min}}] P(z) \ne 1$, reject. Otherwise form the candidate edge set
+\[
+M := \bigl\{e\in E : [z^{d_{\min}}] P_e(z) = 0\bigr\}.
+\]
+Check in $\NC^1$ whether $M$ is a valid perfect matching of $G$ ($|M| = n/2$ and every vertex has degree $1$ in $M$); if not, reject. Finally, run Theorem~\ref{thm:minmean}(2) on $(G, w, M)$ in $\NC^2$: accept and return $M$ if and only if $M$ is certified to be the unique minimum-cost perfect matching (i.e., either no $M$-alternating cycle exists or $\mu > 0$).
+
+To prove correctness, expand the determinant as
+\[
+\det(T) = \sum_{\pi\in S_n} \operatorname{sgn}(\pi)\prod_{i=1}^n T_{i,\pi(i)}.
+\]
+Any permutation $\pi$ containing an odd cycle cancels identically with the permutation $\pi'$ obtained by reversing the odd cycle containing the least vertex among its odd cycles (reversing an odd cycle preserves $\operatorname{sgn}(\pi)$ and negates an odd number of skew entries). Every surviving permutation decomposes into even cycles and transpositions, and hence splits into an ordered pair $(M_1, M_2)$ of perfect matchings of $G$ (each transposition taken in both matchings), contributing a term of $z$-degree $\widetilde{w}(M_1) + \widetilde{w}(M_2)$. Equivalently, by Cayley's identity $\det(T) = \Pf(T)^2$.
+\begin{itemize}
+\item \emph{Completeness:} Suppose $G$ has a unique minimum-cost perfect matching $M^*$. Under the shifted weights $\widetilde{w}$, $M^*$ remains the unique minimizer (shifting every edge by $-w_{\min}$ shifts every perfect matching by $-m w_{\min}$). Thus the unique pair of perfect matchings achieving the minimum sum $2\widetilde{w}(M^*)$ is $(M^*, M^*)$, which arises from the single involution $\pi_{M^*}$ of transpositions of $M^*$. Its sign is $(-1)^m$ and its skew product is $(-1)^m z^{2\widetilde{w}(M^*)}$, giving $[z^{2\widetilde{w}(M^*)}] P(z) = +1$ and $d_{\min} = 2\widetilde{w}(M^*)$. Deleting any edge $e\in M^*$ removes $M^*$ so $[z^{d_{\min}}] P_e(z) = 0$, whereas deleting $e\notin M^*$ leaves $M^*$ intact so $[z^{d_{\min}}] P_e(z) = 1$. Hence candidate extraction recovers $M = M^*$ exactly, and Theorem~\ref{thm:minmean}(2) accepts $M^*$.
+\item \emph{Soundness (immunity to Pfaffian cancellation):} Suppose $G$ does not have a unique minimum-cost perfect matching. Even if opposite-Pfaffian-sign cancellation among cheaper matchings causes $P(z)$ to have leading coefficient $+1$ at some suboptimal degree $d_{\min}$ and deletion determinants happen to extract a valid perfect matching $M$ (as in Figure~\ref{fig:overview}(b)), Theorem~\ref{thm:minmean}(2) runs unconditionally on $(G,w,M)$ with no promise. Because $M$ is not the unique minimum-cost perfect matching, there exists a matching $N\ne M$ with $w(N)\le w(M)$, whence at least one cycle $C$ of $N\triangle M$ has $b(C)\le 0$, giving $\mu \le 0$. Theorem~\ref{thm:minmean}(2) therefore rejects $M$.
+\end{itemize}
+Every step runs in deterministic logspace-uniform $\NC^2$.
+\end{proof}
+
+\begin{proof}[Proof of Corollary~\ref{cor:uniquepm}]
+Setting $w(e)=0$ for all $e\in E$ in Theorem~\ref{thm:unique} decides whether $G$ has a unique perfect matching and returns it in logspace-uniform $\NC^2$. (Alternatively, once a valid candidate $M$ is extracted from the unweighted skew determinant, setting $w(e)=0$ on $M$ and $w(e)=1$ off $M$ makes $M$ uniquely optimal by construction, and $M$ is the sole perfect matching iff $h L_h \equiv 0$ for all $1\le h\le m$.) By Nguy\~{\^e}n~\cite[Theorem~4.9]{nguyen20}, the correctness problem $\mathrm{MixCorr}$ for $\mathrm{MLL}+\mathrm{Mix}$ proof nets reduces in $\AC^0$ (hence logspace-uniform $\NC^1$) to $\mathrm{UniquePM}$, placing $\mathrm{MixCorr}$ in logspace-uniform $\NC^2$.
+\end{proof}
+
+\subsection{Reweighting reduction for cycle search}\label{sec:reweight}
+
+To reduce Theorem~\ref{thm:minmean}(3) to first-gap matching search (Theorem~\ref{thm:firstgap}(2)), suppose Theorem~\ref{thm:minmean}(1) returns finite $(\mu, d)$ on $(G, w, M)$ with $\mu = b^*/d$ where $b^* := j^*/2 \in \Z$ (obtained from the even integer $j^*$ by a $1$-bit shift). Define polynomially bounded integer edge costs
+\begin{equation}\label{eq:reweight}
+w'(e) := n d\, w(e) + (1 - n b^*)\, \one[e\notin M] \qquad (e\in E).
+\end{equation}
+On any simple $M$-alternating cycle $C$ of pair length $d(C)$ and original cost change $b(C)$, the new cost change is
+\[
+w'(C\setminus M) - w'(C\cap M) = n\bigl(d\, b(C) - b^* d(C)\bigr) + d(C).
+\]
+Since $b(C)/d(C) \ge \mu = b^*/d$, the integer $d\, b(C) - b^* d(C)$ is nonnegative. If $b(C)/d(C) > \mu$, then $d\, b(C) - b^* d(C) \ge 1$, giving cost change at least $n + d(C) > m \ge d$. If $b(C)/d(C) = \mu$, the cost change equals $d(C) \ge d$, with equality if and only if $d(C) = d$. Since every perfect matching $N\ne M$ decomposes into $t\ge 1$ vertex-disjoint simple $M$-alternating cycles, we conclude:
+\begin{enumerate}[label=\textup{(\alph*)}]
+\item $M$ is the \emph{unique} minimum-cost perfect matching of $(G, w')$;
+\item the first positive gap under $w'$ is exactly $g' = d$;
+\item a perfect matching $N$ attains cost $w'(M) + d$ if and only if $N = M\triangle C$ for a single shortest minimum-mean simple $M$-alternating cycle $C$ attaining $(\mu, d)$ under $w$.
+\end{enumerate}
+Moreover, $\max_e |w'(e)| \le n m W + 1 + 2 n m W = \poly(n)$. Thus Theorem~\ref{thm:firstgap}(2) applied to $(G, w')$ immediately yields Theorem~\ref{thm:minmean}(3).
+
+\section{Parallel Cycle Search and Closed First-Gap Counting}\label{sec:parallel}
+
+In this section we prove Theorem~\ref{thm:firstgap} (and hence Theorem~\ref{thm:minmean}(3)). Throughout, $G=(V,E)$ has $n=2m$ vertices, polynomially bounded signed integer edge costs $w\colon E\to\Z$, and a unique minimum-cost perfect matching $M$ of cost $a_0 = w(M)$ (already certified in $\NC^2$ by Theorem~\ref{thm:unique}). Let $g = \min_{N\ne M}(w(N)-a_0)$.
+
+First, observe that Part~(1) of Theorem~\ref{thm:firstgap} already follows in $\NC^2$ from Lemma~\ref{lem:cone} and Proposition~\ref{prop:schulz}. Indeed, for any nonzero monomial $x^u$ of $L$ with decomposition~\eqref{eq:cone-decomp}--\eqref{eq:load-sum}, since $M$ is uniquely cheapest with gap $g$,
+\begin{equation}\label{eq:gap-bound}
+w\cdot v = \sum_{N\ne M} \lambda_N (w(N) - a_0) \ge g \sum_{N\ne M} \lambda_N \ge g \max_{i\in V} \rho_i.
+\end{equation}
+For any cost $k$ with $a_0 < k < a_0 + 2g$, every monomial of $L$ at $z$-exponent $2(k-a_0) < 4g$ therefore satisfies $\max_i \rho_i \le 1$, so its support is a disjoint union of simple $M$-alternating cycles; each cycle separately has excess at least $g$, leaving just a single simple cycle, which by Lemma~\ref{lem:cone}(2) has exact coefficient $+1$ in $L$ and degree $h \le m$. Hence the exact number of perfect matchings of cost $k\in (a_0, a_0+2g)$ is $\sum_{h=1}^m [z^{2(k-a_0)}] L_h$. Computing $m! L_h = (m!/h)(h L_h) \pmod{2^b}$ in $\NC^2$, summing over $h=1,\dots,m$, lifting the nonnegative integer sum (bounded by $m! m n^2 (8n)^m \ll 2^{b-1}$), and dividing by $m!$ via Proposition~\ref{prop:det-div}(2) yields all exact counts on $[a_0, a_0+2g)$ and $g$ itself in logspace-uniform $\NC^2$.
+
+It remains to prove Part~(2) in $\NC^3$ for finite $g$. Fix a total order on the matched pairs $p\in M$, and for each $p\in M$ define
+\begin{equation}\label{eq:Np}
+\calN_p := \{N : w(N) = a_0 + g,\; p\notin N\}.
+\end{equation}
+Notice that increasing the cost of $p$ by $g$ exposes a face $\mathcal{F}_p$ of the perfect matching polytope whose vertices are precisely $\{M\} \cup \calN_p$, and \emph{$M$ is the sole vertex of $\mathcal{F}_p$ using $p$}. Every $N\in\calN_p$ differs from $M$ by a single simple alternating cycle through $p$. By deleting all off-matching edges incident to $p$ (and individually deleting any other off-matching edge $e$ or endpoints of any other matched pair $q$), all cardinalities $|\calN_p|$ and edge marginals of the uniform average $x = \frac{1}{1+|\calN_p|}\bigl(\chi_M + \sum_{N\in\calN_p} \chi_N\bigr)$ are computable in parallel in $\NC^2$ by Part~(1) (every such deletion preserves $M$ as unique minimum and cannot decrease $g$).
+
+\subsection{Orientation minors and parallel tight-cut decomposition}\label{sec:tightcut}
+
+To split $\mathcal{F}_p$ along tight odd cuts in parallel without running a sequential max-flow algorithm, we extract an explicit unit flow directly from $2\times 2$ minors of $F$.
+
+\begin{lemma}[Orientation minor identity]\label{lem:minor}
+Fix an ordered matched edge $r=(a,b)\in M$ and an ordered off-matching edge $e=(i,j)\in E\setminus M$. Consider the formal series
+\begin{equation}\label{eq:minor}
+\Phi_{r,e} := x_e (F_{ai} F_{bj} - F_{aj} F_{bi}) \in \Z[[x]].
+\end{equation}
+Every nonzero monomial $x^u$ of $\Phi_{r,e}$ is balanced and obeys $v(\delta S)\ge 0$ for every tight odd cut $S$ at $M$. Under the specialization~\eqref{eq:spec} at $z$-exponent $2g$, the coefficient of $s^h z^{2g}$ summed over $1\le h\le m$ counts every matching $N$ of cost $a_0 + g$ with $r\notin N$ and $e\in N$ with weight $+1$ if the traversal of the alternating cycle $N\triangle M$ starting along $a\to b$ traverses $e$ in direction $i\to j$, and $-1$ if it traverses $j\to i$.
+\end{lemma}
+
+\begin{proof}
+Under the pair scaling $R=\diag(r_v)$ ($r_v r_{v^*}=1$) of Lemma~\ref{lem:support}, $F_{uv}\mapsto r_u^{-1} r_v^{-1} F_{uv}$ and $x_{ij}\mapsto r_i r_j x_{ij}$; since $r_a r_b = 1$, $\Phi_{r,e}$ is invariant, proving balance.
+
+For any tight odd cut $S$ with unique crossing matched edge $pq\in M$ ($p\in S$, $q\notin S$), apply the $t$-scaling of Lemma~\ref{lem:support} and include the scaled factor $t^{\one[r\in\delta S]}$ for $r$ (originally $1$). The row/column scaling by $t$ at $p$ then cancels out of the scaled expression $\Phi^{(t)}_{r,e} = t^{\one[r\in\delta S]} (t^{\one[e\in\delta S]} x_e)\bigl(F^{(t)}_{ai} F^{(t)}_{bj} - F^{(t)}_{aj} F^{(t)}_{bi}\bigr)$, so $[x^u]\Phi^{(t)}_{r,e} = t^{v(\delta S)} [x^u]\Phi_{r,e}$. We prove $\Phi^{(t)}_{r,e} \in \Q[t][[x]]$. Recall from the block inversion of $K^{(t)}$ in Lemma~\ref{lem:support} that
+\[
+F^{(t)} = \begin{pmatrix} 0 & 0 \\ 0 & B^{-1} \end{pmatrix} + \frac{1}{h}\bigl(w_p w_q^\top + w_q w_p^\top\bigr),
+\]
+where $h = t h_0$ ($h_0(0)=1$), $w_p = (1, 0, -(B^{-1}b)^\top)^\top$, and $w_q = (0, 1, -(B^{-1}c)^\top)^\top$. At $t=0$, $w_p$ is supported entirely in $S$ and $w_q$ entirely in $\bar{S}$, while $B^{-1} \in \Q[t][[x]]$. Thus entries of $F^{(t)}$ within the same shore have no pole at $t=0$, and entries crossing between $S$ and $\bar{S}$ have at most a simple pole $1/t$, whose residue matrix $h_0(0)^{-1}(w_p(0) w_q(0)^\top + w_q(0) w_p(0)^\top)$ has \emph{rank at most $1$} from $S$ to $\bar{S}$ and rank at most $1$ from $\bar{S}$ to $S$. Moreover, sending $t\mapsto -t$ conjugates $K^{(t)}$ by the diagonal sign matrix negating $S$ and fixing $\bar{S}$; by uniqueness of $D^{(t)}$, every within-shore entry of $F^{(t)}$ is an \emph{even} Laurent series in $t$, and every cross-shore entry is \emph{odd} in $t$. Checking all placements of $r$ and $e$:
+\begin{itemize}
+\item If $r,e$ lie inside the same shore, all four entries $F^{(t)}_{ai}, F^{(t)}_{bj}, F^{(t)}_{aj}, F^{(t)}_{bi}$ are regular at $t=0$.
+\item If $r,e$ lie internally on opposite shores, all four entries cross the cut, so the $2\times 2$ minor $F^{(t)}_{ai} F^{(t)}_{bj} - F^{(t)}_{aj} F^{(t)}_{bi}$ is an \emph{even} Laurent series in $t$ whose $t^{-2}$ coefficient vanishes because the $t^{-1}$ cross-shore residue has rank $1$; hence the $t^{-1}$ coefficient also vanishes by parity, leaving a regular series in $\Q[t][[x]]$.
+\item If exactly one of $r,e$ crosses $\delta S$, each product contains one cross-shore entry (pole $\le t^{-1}$) and one same-shore entry (regular), while the crossing edge supplies a factor $t$, cancelling the pole.
+\item If both $r$ and $e$ cross $\delta S$, the two edge factors supply $t^2$, cancelling any $t^{-2}$ pole.
+\end{itemize}
+Thus $\Phi^{(t)}_{r,e}\in\Q[t][[x]]$, proving $v(\delta S)\ge 0$ for every tight odd cut $S$.
+
+By Lemma~\ref{lem:cone}(1) and~\eqref{eq:gap-bound}, at excess $w\cdot v = g$ every contributing monomial has $\max_u \rho_u \le 1$, so it is a single simple $M$-alternating cycle $C$ containing $e$ (because of the explicit factor $x_e$). Specializing all other edge variables to zero, if $r\notin C$ then $r$ is an isolated block and $F_{ai}=F_{aj}=0$, so $\Phi_{r,e}$ vanishes. If $r\in C$, then $C$ is bipartite with $D=0$, so $F = (I - J A)^{-1} J$ enumerates alternating walks starting and ending with matched steps: an entry $F_{uv}$ sums walks beginning $u\to u^*$ and terminating $v^*\to v$. Removing $e=ij$ from $C$ leaves two complementary alternating paths joining $\{a,b\}$ to $\{i,j\}$ (possibly a single matched step $ab$). To use every off-matching edge of $C\setminus\{e\}$ once, $F_{ai}$ traverses $a\to b \to \cdots \to i^*\to i$ and $F_{bj}$ traverses $b\to a \to \cdots \to j^*\to j$; reversing the second walk composes with $i\to j$ to form the traversal $a\to b\to\cdots\to i\to j\to\cdots\to a$, so $F_{ai} F_{bj}$ contributes $+1$ precisely when $a\to b$ induces direction $i\to j$ on $e$, while $-F_{aj} F_{bi}$ contributes $-1$ for the reverse orientation $j\to i$.
+\end{proof}
+
+Restricting~\eqref{eq:minor} to $\calN_p$ is achieved in $\NC^2$ by subtracting the specialization with all off-matching edges at $p$ deleted (or zero if $e$ is itself incident to $p$). Now fix $p\in M$ with $\calN_p\ne\varnothing$. Any matched pair $q\in M$ never changed by any $N\in\calN_p$ is an isolated component of the positive support of $x = \frac{1}{1+|\calN_p|}(\chi_M + \sum_{N\in\calN_p}\chi_N)$; we place all such isolated pairs in a separate balanced binary tree and work on the remaining connected positive support containing $p$.
+
+As in Edmonds' contraction hierarchy, we decompose a connected piece of current order $N$ with distinguished exterior vertex $v_{\mathrm{ext}}$, distinguished matched edge $e_{\mathrm{ext}}\ni v_{\mathrm{ext}}$, and marginal capacities $x$ (which stay invariant under contraction while retaining original edge identities). For each still-present matched edge $r=(a,b)$, identify the two endpoints of every other matched edge in the piece and discard internal edges. Averaging the unit flows along $r$ (for $M$) and along the cycles $N\triangle M$ from $b$ to $a$ (for $N\in\calN_p$, whose signed flows on off-matching edges are given directly by Lemma~\ref{lem:minor} averaged over $1+|\calN_p|$, projecting consistently under every previous tight-shore contraction) yields an explicit feasible unit flow $f^{(r)}$ from $b$ to $a$ respecting capacities $x$ and saturating $r$. In the resulting residual digraph (including arc $i\to j$ iff $f^{(r)}_{ij} < x_{ij}$ and $j\to i$ iff $-f^{(r)}_{ij} < x_{ij}$), a shore $S$ with $b\in S$ and $a\notin S$ is a tight odd cut ($x(\delta S)=1$) if and only if no residual arc leaves $S$. Reversing the flow and terminals lists the opposite orientation $a\in S, b\notin S$.
+
+All reachability sets in the residual digraph are computed in $\NC^2$ via $\ceil{\log_2 N}$ Boolean matrix squarings. Call a nontrivial tight shore $S$ ($3\le |S|\le N-3$) \emph{balanced} if $N/4 \le |S| \le 3N/4$, and \emph{small} if $|S| < N/4$. For $N\le 6$, finish directly. Otherwise, for each $r$ and both orientations $(s,t)\in\{(b,a),(a,b)\}$, form all closed sets $U_x := \mathrm{Reach}(s)\cup\mathrm{Reach}(x)$ not containing $t$ ($x\in V$). Every tight shore of this orientation is a union of the sets $U_x$ contained in it. If any $U_x$ is balanced, split there. Otherwise, form all prefix unions of the sets $U_x$ of size $< N/4$ in parallel: if the total union reaches size $\ge N/4$, the first prefix crossing $N/4$ has size in $[N/4, N/2)$ and is balanced. If no orientation yields a balanced shore, the total union for each orientation is its largest small tight shore; retain only the inclusion-maximal nontrivial small tight shores $A_1,\dots,A_t$.
+
+\begin{lemma}[Combinatorial uncrossing and simultaneous contraction]\label{lem:uncross}
+In a connected piece with no balanced tight odd shore, let $A_1,\dots,A_t$ be the inclusion-maximal nontrivial small tight shores. Then:
+\begin{enumerate}[label=\textup{(\arabic*)}]
+\item Every intersection of $k\ge 2$ distinct sets among $A_1,\dots,A_t$ has even cardinality.
+\item The disjoint residuals $B_i := A_i \setminus \bigcup_{j<i} A_j$ ($1\le i\le t$) are all tight odd shores, and each $B_i$ contains a vertex belonging to no other $A_j$.
+\item Simultaneously contracting all nonsingleton $B_i$ leaves a central quotient with no nontrivial tight odd cut, and every contracted child piece has order at most $N/4 + 1$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Write $c(S) = x(\delta S)$. For any two tight odd sets $X,Y$: if $|X\cap Y|$ is odd, then $c(X\cap Y)+c(X\cup Y) \le c(X)+c(Y) = 2$ and both $X\cap Y, X\cup Y$ are odd, so both are tight; if $|X\cap Y|$ is even, then $X\setminus Y$ and $Y\setminus X$ are odd and
+\begin{equation}\label{eq:even-submod}
+2 = c(X)+c(Y) = c(X\setminus Y) + c(Y\setminus X) + 2\, x\bigl(E(X\cap Y,\, V\setminus(X\cup Y))\bigr),
+\end{equation}
+forcing both $X\setminus Y$ and $Y\setminus X$ to be tight and $x(E(X\cap Y, V\setminus(X\cup Y)))=0$.
+
+For (1), if $|A_1\cap A_2|$ were odd, then $A_1\cup A_2$ would be tight odd of size $< N/2$; with no balanced shore, $|A_1\cup A_2| < N/4$, contradicting maximality of $A_1, A_2$. Suppose for contradiction that $k\ge 3$ is minimum such that some $k$ sets, say $A_1,\dots,A_k$, have odd intersection. Take any distinct $i,j\in\{1,\dots,k\}$ and subtract the other $k-2$ sets successively from $A_i$. By inclusion-exclusion, every overlap removed at an intermediate step involves only intersections of between $2$ and $k-1$ sets from $\{A_1,\dots,A_k\}$, hence is even; by~\eqref{eq:even-submod}, the residual $R_{ij} := A_i \setminus \bigcup_{r\in\{1,\dots,k\}\setminus\{i,j\}} A_r$ remains tight odd. Now $|R_{ij}\cap A_j|$ equals an alternating sum over subsets of $\{1,\dots,k\}\setminus\{i,j\}$ whose only odd term is the full $k$-fold intersection, so $|R_{ij}\cap A_j|$ is odd. Thus $R_{ij}\cup A_j$ is tight odd of size $< N/2$, hence small, so maximality of $A_j$ forces $R_{ij}\subseteq A_j$.
+
+It follows that no vertex of $U := \bigcup_{r=1}^k A_r$ lies in only one $A_r$, and for every pair $\{i,j\}\subseteq\{1,\dots,k\}$, the cell $C_{ij}$ of vertices belonging to \emph{precisely} $A_i$ and $A_j$ equals $R_{ij}$ and is therefore odd, so $c(C_{ij})\ge 1$. Moreover, no support edge can leave $U$: any $u\in U$ lies in at least two sets $A_a\cap A_b$, and~\eqref{eq:even-submod} forbids support edges from $A_a\cap A_b$ to $V\setminus(A_a\cup A_b)\supseteq V\setminus U$. Connectivity forces $U = V$. Finally, every edge between two distinct cells $C_{ij}, C_{i'j'}$ crosses at least $|\{i,j\}\triangle\{i',j'\}|\ge 2$ of the sets $A_1,\dots,A_k$, and every edge from $C_{ij}$ to $U\setminus\bigcup C_{i'j'}$ crosses at least $1$ of them; summing over all $\binom{k}{2}$ pairs gives $\binom{k}{2} \le \sum_{\{i,j\}} c(C_{ij}) \le \sum_{r=1}^k c(A_r) = k$, forcing $k=3$. Yet three small sets satisfy $|A_1\cup A_2\cup A_3| < 3N/4 < N = |V|$, contradicting $U=V$. This proves (1).
+
+For (2), subtracting $A_1,\dots,A_{i-1}$ successively from $A_i$ removes even overlaps at each step by (1) and inclusion-exclusion, so $B_i$ is tight odd by~\eqref{eq:even-submod}. Likewise $A_i\setminus\bigcup_{j\ne i} A_j$ has odd size, so it is nonempty and lies in $B_i$.
+
+For (3), if the central quotient had a nontrivial tight odd cut, lifting it to the current piece and taking its small shore $S$ would satisfy $S\subseteq A_i$ for some $i$. Because $S$ is a union of contracted residuals and untouched vertices, and every other residual $B_j$ ($j\ne i$) contains a vertex outside $A_i$, $S$ can contain only $B_i$; yet every vertex of $A_i$ belongs to some $B_j$ ($j\le i$), forcing $S = B_i$, which is a singleton in the quotient. Clearly $|B_i| \le |A_i| < N/4$, so each inside contraction has order at most $N/4 + 1$.
+\end{proof}
+
+For gluing, orient each contracted shore away from the exterior vertex $v_{\mathrm{ext}}$ of the parent (if a residual $B_i$ contains $v_{\mathrm{ext}}$, contract all other residuals first so $B_i$ becomes the outer piece with the central quotient attached at its complement vertex). As in Edmonds' face decomposition, every contracted piece inherits the property that the projection of $M$ is its \emph{sole} matching using the distinguished edge $e_{\mathrm{ext}}$: any other matching on an inside piece keeping $e_{\mathrm{ext}}$ glues to $M$ outside, and any other matching on an outside piece keeping $e_{\mathrm{ext}}$ lifts with a compatible interior completion on the cut. Each balanced split reduces piece orders to at most $3N/4 + 1$, and simultaneous contraction reduces all non-terminal children to at most $N/4 + 1$. Hence $O(\log n)$ parallel stages of $\NC^2$ reachability decompose $\mathcal{F}_p$ into a rooted tree of final pieces (each free of nontrivial tight odd cuts) in logspace-uniform $\NC^3$.
+
+\subsection{Balanced interval trees on unique-perfect-matching pieces}\label{sec:upm}
+
+In each final piece, because no nontrivial tight odd cut remains, every perfect matching of the positive support belongs to the projected face (by the polytope characterization in Lemma~\ref{lem:cone}). Removing the two endpoints of the distinguished edge $e_{\mathrm{ext}}$ leaves a graph $H$ (possibly empty) whose projected matching $J_0$ is its \emph{unique} perfect matching (a second perfect matching would extend with $e_{\mathrm{ext}}$, contradicting the sole-matching property). Moreover, $H$ contains no off-matching edge parallel to any edge of $J_0$ (which would create a $2$-cycle and a second perfect matching). In any matching of the final piece other than the projection of $M$, the symmetric difference is a single alternating cycle through $e_{\mathrm{ext}}$, whose restriction to $H$ is a single simple \emph{saturated path} (a simple alternating path starting and ending with edges of $J_0$, possibly empty if the change uses a parallel copy of $e_{\mathrm{ext}}$).
+
+We deduplicate any parallel off-matching edges in $H$ when building the interval tree below---keeping parallel edges between the same endpoints visits the exact same sequences of matched pairs---while retaining all original labelled edges and their costs for the final dynamic programming table in Section~\ref{sec:dp}.
+
+We construct in $\NC^3$ a tree of arity at most $3$ on the $l$ matched pairs of $H$ such that every subtree meets every saturated path of $H$ in a contiguous interval of its pair sequence. Following~\cite{nguyen19} (Definition~2.8 and Lemma~2.12), identify each matched pair with its two endpoints. For a set $S$ of matched pairs, an \emph{excursion} from $S$ is a nonmatching edge leaving $S$, followed by a nonempty saturated path outside $S$, followed by a nonmatching edge returning to $S$ (the two contact vertices in $S$ may coincide). Call $S$ \emph{closed} if it admits no excursion (so every saturated path meets $S$ in an interval), and write $H(S)$ for the intersection of all closed supersets of $S$. A \emph{blossom} based at an endpoint $v$ of pair $b$ consists of two distinct nonmatching edges $vu, vw$ ($u,w\notin b$) together with a saturated path joining $u$ and $w$ in $H-b$. Draw a directed arrow $b\to c$ for every pair $c$ on that path, and let $K(b)$ be the set of pairs reachable from $b$ via these arrows (including $b$).
+
+\begin{lemma}[Two-generator blossom closure and $\NC^2$ membership]\label{lem:closure}
+In any simple graph $H$ with unique perfect matching $J_0$:
+\begin{enumerate}[label=\textup{(\arabic*)}]
+\item For every set $S$ of matched pairs,
+\begin{equation}\label{eq:closure}
+H(S) = \bigcup_{b\in W(S)} K(b) = \bigcup_{b,c\in S} H(\{b,c\}),
+\end{equation}
+where $W(S) := S \cup \{b : \text{some saturated path between two distinct pairs of } S \text{ uses } b\}$ (and $b=c$ is allowed in the second union).
+\item All pairwise closures $H(\{b,c\})$ are computable in deterministic logspace-uniform $\NC^2$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+For (1), any closed set containing both endpoints of an excursion contains the entire excursion (otherwise a maximal outside segment gives a smaller excursion), so $H(S)$ contains $\bigcup_{b\in W(S)} K(b)$. Conversely, contract $S$ into a single exposed vertex $z$ (retaining all edges to $H-S$) and repeatedly shrink any blossom based at $z$ into $z$ until none remains; no alternating cycle is ever created since no alternating cycle uses an exposed vertex, so the final absorbed region is closed. We prove by induction on the number of shrinkings that every absorbed pair is reachable by blossom arrows from $z$ in the initial exposed graph. It suffices to lift past one shrinking of a blossom $C$ based at $z$: arrows from pairs outside $C$ survive unchanged. Let a blossom based at the shrunk vertex have contacts $u,w\in C$ and outside segment $R$ (beginning and ending with nonmatching edges). If $u=w$, $R$ is already a blossom based at $u\in C$. Otherwise $C$ splits starting at $z$ into three arcs $P, Q, T$ with endpoints $z, u, w, z$ in order (allowing length $0$ at $z$). If $P,T$ both have even length, $P \cup R \cup T$ is a blossom at $z$; if exactly one of $P,T$ is even, $Q\cup R$ is a blossom based at the contact on the even side (already reached in $C$); if both $P,T$ are odd, $Q\cup R$ is an alternating cycle, impossible. Finally, the first arrow leaving $z$ in the initial exposed graph lifts either to a saturated path between two distinct pairs of $S$ or to a blossom at a vertex of $S$ (joining opposite endpoints of the same pair of $S$ would close an alternating cycle). This proves the first equality in~\eqref{eq:closure}, and the second follows immediately because every pair in $W(S)$ belongs to $W(\{b,c\})$ for some $b,c\in S$.
+
+For (2), we count saturated paths between any two distinct nonmate vertices $i,j$ in $H$ via our $\NC^2$ series. Adjoin a fresh marked edge $e^*=ij$ with variable $y$ and cost $1$, keeping all edges of $H$ at cost $0$. Because $J_0$ is unique in $H$, it remains the unique minimum-cost matching of $H+e^*$ with gap $g\ge 1$. By Theorem~\ref{thm:firstgap}(1) and~\eqref{eq:hLh}, the exact number of perfect matchings using $e^*$---which are in bijection via symmetric difference with saturated paths from $i$ to $j$ in $H$---equals
+\[
+\left.\frac{\partial}{\partial y}\sum_{h=1}^l L_h\right|_{y=0,\, x_{\mathrm{old}}=1}
+= \sum_{h=0}^{l-1} (F_h)_{ij}\big|_{x_{\mathrm{old}}=1}.
+\]
+(For mates $j=i^*$, the unique saturated path is their own edge $ii^*$.) Computing $F\bmod s^l$ at all $x_e = s$ ($w\equiv 0$) by Proposition~\ref{prop:schulz} gives all saturated-path counts in $\NC^2$. To test membership in $W(\{x,y\})$ for distinct pairs $x,y$: $x$ and $y$ themselves are directly included, and any third pair $c\notin\{x,y\}$ lies on a saturated path between $x$ and $y$ iff deleting both endpoints of $c$ strictly decreases the saturated-path count between some endpoint of $x$ and some endpoint of $y$. Similarly, to compute all blossom arrows $b\to c$: for each base vertex $v\in b$, delete both endpoints of $b$ and examine every unordered pair of distinct neighbors $u,w$ of $v$ in $H-b$. If $w=u^*$ (mates), directly include the arrow $b\to \{u,u^*\}$. Otherwise $u\in x$ and $w\in y$ belong to distinct pairs $x\ne y$: if the saturated-path count between $u$ and $w$ in $H-b$ is positive, directly include the endpoint pairs $b\to x$ and $b\to y$, and test every third pair $c\notin\{b,x,y\}$ by deleting both endpoints of $c$ from $H-b$ and checking whether the saturated-path count between $u$ and $w$ strictly decreases. Computing transitive closure of the arrow graph in $\NC^2$ (Boolean squaring) yields all $K(b)$ and hence all $H(\{b,c\})$ in $\NC^2$.
+\end{proof}
+
+We also use Kotzig's matched-bridge lemma~\cite{kotzig59}: every nonempty graph $H$ with a unique perfect matching $J_0$ has a \emph{matched bridge} (an edge $e_b\in J_0$ whose removal disconnects its two endpoints). Indeed, a degree-$1$ vertex yields a matched bridge; otherwise take a longest saturated path $P$. Every off-matching edge from the final vertex of $P$ must return to $P$ (else it extends $P$ by a matched pair). Returning to an even-indexed vertex (indexing from $0$) closes an alternating cycle, impossible; returning to an odd-indexed vertex closes an odd cycle internally matched except at its first vertex. Contracting that odd cycle preserves uniqueness of the perfect matching (every matching of the contraction lifts uniquely by pairing the rest of the odd cycle), and induction supplies a matched bridge that remains a bridge before contraction. Matched bridges are found in $\NC^2$ by parallel reachability after edge deletion.
+
+\begin{lemma}[Balanced UPM interval-tree recursion]\label{lem:upm-tree}
+Given a simple graph $H$ with unique perfect matching $J_0$ on $l$ pairs, deterministic logspace-uniform $\NC^3$ circuits construct a rooted tree of arity at most $3$ with leaves $J_0$ such that every node meets every saturated path of $H$ in an interval of its pair sequence.
+\end{lemma}
+
+\begin{proof}
+If $l < 16$, split sequentially at a matched bridge $e_b$ (dividing $J_0\setminus\{e_b\}$ into two sides with no edges between them, placing unattached components arbitrarily, giving arity at most $3$ with $e_b$ as a child) in $O(1)$ rounds.
+
+Now suppose $l\ge 16$, and set $h := \ceil{l/8}\ge 2$; note that $4h - 3 \le l$ (so $3(h-1)\le l-h$) and $3h \le l$. Compute all $1$- and $2$-generator closures $H(\{b,c\})$ in $\NC^2$ (Lemma~\ref{lem:closure}(2)). Among the full set $J_0$ and all $1$- and $2$-generator closures of size at least $h$, pick one of minimum size, say $A$.
+\begin{itemize}
+\item If $|A| \le l - h$, put $B := A$.
+\item Otherwise $|A| > l - h$. Find a matched bridge $e_b$ inside $A$ (in $\NC^2$); removing $e_b$ partitions $A\setminus\{e_b\}$ into two groups with no edges between them and each endpoint of $e_b$ adjacent only to its own group. Let $U$ be the larger group, so $|U| \ge (|A|-1)/2 \ge (l-h)/2 \ge h$. Notice $U$ is closed: no excursion from $U$ can exit $A$ (as $A$ is closed), and within $A$ an excursion would have to cross $e_b$ twice in the same direction, impossible on a saturated path. Because $U\subsetneq A$, minimality of $A$ implies $|H(\{u,v\})| \le h-1$ for all $u,v\in U$. Fix any ordering on $U$ and test all prefixes in parallel using~\eqref{eq:closure} ($H(S)=\bigcup_{u,v\in S} H(\{u,v\})$): since $H(U)=U$ has size $\ge h$ while singletons have size $< h$, there is a first prefix $Y\cup\{x\}$ with $|H(Y\cup\{x\})|\ge h$, where $|H(Y)|\le h-1$. Next test $H(\{x\}\cup Y_k)$ in parallel for all prefixes $Y_0=\varnothing, Y_1,\dots,Y_{|Y|}=Y$ of $Y$. At the first index $k\ge 1$ (adding $y\in Y$) where $|H(\{x\}\cup Y_k)|\ge h$, equation~\eqref{eq:closure} gives
+\[
+H(\{x\}\cup Y_k) \subseteq H(\{x\}\cup Y_{k-1}) \cup H(Y) \cup H(\{x,y\}),
+\]
+so $B := H(\{x\}\cup Y_k)$ is closed and satisfies $h \le |B| \le 3(h-1) \le l-h$.
+\end{itemize}
+Recurse independently in parallel on $H[B]$ (size $|B|\le l-h \le \frac{7}{8}l$) and on the contracted graph $H/B$ obtained by replacing all pairs of $B$ with a single new matched pair $z_B$ whose \emph{both} endpoints are connected to every exterior vertex having any neighbor in $B$ (size $l - |B| + 1 \le l - h + 1 \le \frac{15}{16}l$ for $l\ge 16$). Any alternating cycle in $H/B$ would have to use $z_B$, whose exterior segment would be an excursion from $B$, impossible; thus $H/B$ still has a unique perfect matching. Every saturated path of $H$ meeting $B$ enters and leaves $B$ at most once (as $B$ is closed), so replacing its interval in $B$ by $z_B$ projects it to a saturated path of $H/B$. Substituting the tree for $B$ at the leaf $z_B$ preserves the interval property for all saturated paths. Since both recursive subproblems shrink by a factor of at most $15/16$, there are $O(\log n)$ recursion levels, each taking depth $O(\log^2 n)$, giving logspace-uniform $\NC^3$.
+\end{proof}
+
+Combining Sections~\ref{sec:tightcut} and~\ref{sec:upm} yields a rooted tree $T_p$ of arity at most $3$ whose leaves are all matched pairs of $M$: expand each contracted vertex of a final piece as its original port matched edge together with the private trees of the two attached shores (minus their ports), combine the final piece's UPM interval tree with the private tree at the non-exterior endpoint of $e_{\mathrm{ext}}$, and add leaf $p$ and any isolated-pair binary tree at the top (suppressing empty/unary nodes). Every node of $T_p$ is crossed by at most \emph{two} off-matching edges of every $N\in\calN_p$: a group of full contracted vertices has at most two exits by the interval property, an attached shore minus its port has at most two exits (one leaving the shore plus at most one at the removed port), and a single original pair has at most two. Keeping the original pair and the two private shore trees as up to three separate children guarantees the two-exit bound at every node.
+
+\subsection{Parallel tree contraction, witness search, and exact endpoint counting}\label{sec:dp}
+
+\paragraph{Parallel tree contraction (rake-compress).}
+Any dynamic program on a bounded-arity tree $T$ of size $O(n)$ with $\poly(n)$ states per tree edge and $\poly(n)$-bit ring/Boolean operations can be evaluated in logspace-uniform $\NC^3$ via parallel tree contraction~\cite{mr89}: represent each node by a table indexed by states on its incident tree edges, summing (or OR-ing) over shared indices when merging two adjacent nodes. In each round, if at least $1/10$ of the remaining nodes are leaves, absorb all leaves into their parents simultaneously (keeping arity bounded by splitting if two leaves share a parent sequentially in $O(1)$ substeps); otherwise at least a constant fraction of nodes lie in maximal unary chains, on which we compute distances along each chain by pointer doubling ($O(\log n)$ rounds of $O(\log n)$-depth multiplexer lookups, total $O(\log^2 n)$ depth) and simultaneously contract alternating adjacent pairs along every chain. Each round removes a constant fraction of nodes, so $O(\log n)$ rounds reduce $T$ to a single root value in total depth $O(\log^3 n)$ ($\NC^3$).
+
+\paragraph{Parallel search at $a_0 + g$ (completing Theorem~\ref{thm:minmean}(3) and Theorem~\ref{thm:firstgap}(2)).}
+Run the following in parallel for every $p\in M$ with $\calN_p\ne\varnothing$ (picking the first such $p$). On $T_p$, retain all original labelled off-matching edges and their costs. Each tree-edge state records a set of at most $2$ crossing off-matching edges together with the accumulated doubled excess $2\sum c_e$ of internalized off-matching edges (at most $\poly(n)$ states). A leaf $q$ allows either keeping $q$ (only if $q\ne p$) or replacing $q$ by two incident off-matching edges (one at each endpoint). Merging nodes checks that every edge with both endpoints inside the merged subtree appears once on each side and internalizes its cost, rejecting states with more than $2$ remaining crossing edges. By the two-exit property of $T_p$, the root Boolean entry at empty boundary and doubled excess $2g$ is $\mathrm{true}$. During each rake-compress merge, record for each true output state the lexicographically least compatible eliminated state tuple; undoing the $O(\log n)$ contraction rounds in reverse order ($O(\log^2 n)$ depth) recovers the exact off-matching edges of a witness matching $N\in\calN_p$ of cost $a_0+g$ in $\NC^3$. By Section~\ref{sec:reweight}, this also proves Theorem~\ref{thm:minmean}(3).
+
+\paragraph{Exact closed endpoint counting at $a_0 + 2g$ (completing Theorem~\ref{thm:firstgap}(2)).}
+Define $Z := \exp(L) = (\det K / \det J)^{-1/2} \in \Q[[x]]$. We first verify that $Z$ actually has integer coefficients and characterize $[x^u]Z$ at loads at most $2$.
+
+\begin{lemma}[Integrality of $Z$ and load-$\le 2$ loop-link forest formula]\label{lem:forest}
+\begin{enumerate}[label=\textup{(\arabic*)}]
+\item $Z = \exp(L)$ lies in $\Z[[x]]$.
+\item Let $x^u$ be any balanced monomial with every vertex load $\rho_i \le 2$. Distinguish $u_e$ labelled copies of each off-matching edge $e$. At each matched pair $ii^*\in M$, choose a local wiring of the incident copy ends:
+\begin{itemize}
+\item if $\rho_i = 0$, do nothing; if $\rho_i = 1$, connect the unique end at $i$ to the unique end at $i^*$;
+\item if $\rho_i = 2$, either pair the two ends at $i$ bijectively with the two ends at $i^*$ (two choices), or connect the two ends at $i$ to each other, the two ends at $i^*$ to each other, and place a \emph{link} between these two connections.
+\end{itemize}
+The edge copies and ordinary connections form unoriented loops; form the multigraph whose vertices are these loops and whose edges are the links. Retain only configurations whose loop-link multigraph is a forest (no self-loop link, parallel links, or link cycle), weighted by $(-2)^j$ where $j$ is the number of links. Then
+\begin{equation}\label{eq:forest}
+[x^u] Z = \frac{1}{\prod_e u_e!} \sum_{\text{retained forest configurations}} (-2)^j.
+\end{equation}
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+For (1), reduce~\eqref{eq:KFD} modulo $2$: over $\mathbb{F}_2[[x]]$, $K_0 = J - A$ is symmetric with zero diagonal (alternating), and its inverse is alternating since $v^\top K_0^{-1} v = u^\top K_0 u = 0$ for $u = K_0^{-1} v$. Uniqueness degree by degree gives $D \equiv 0 \pmod{2}$. Let $P_0 \in 1 + x\Z[[x]]$ sum the products of off-diagonal entries of $K$ over all perfect matchings (with constant term $1$). In $\det K / \det J \pmod 4$, every permutation with a fixed point picks up a factor of $2$ per fixed point (from $D\equiv 0\pmod 2$), and every cycle of length $\ge 3$ has two opposite orientations giving a factor of $2$ each. Since $n$ is even, any permutation containing an odd cycle (or fixed point) contains at least two odd cycles and vanishes modulo $4$; every surviving permutation consists of transpositions and $r\ge 0$ even cycles of length $\ge 4$, matching $P_0^2$ modulo $4$ because a union of $r$ long even cycles has multiplicity $2^r$ in both $\det K/\det J$ and $P_0^2$ (signs agree for $r=0$, cancel modulo $4$ for $r=1$ since $2\equiv -2\pmod 4$, and both vanish modulo $4$ for $r\ge 2$). Hence $\det K / \det J = P_0^2 (1 + 4T)$ for some $T\in x\Z[[x]]$, so $Z = P_0^{-1} \sum_{k\ge 0} (-1)^k \binom{2k}{k} T^k \in \Z[[x]]$.
+
+For (2), first prove the connected version for $[x^u] L$ by marking one labelled copy of an edge $ij$ in a fixed direction; differentiating $L$ by~\eqref{eq:hLh} gives $F_{ij}$, and differentiating with respect to all remaining labelled copies multiplies $[x^u]L$ by $\prod_e u_e!$. Write $d_v := D_{vv}$. From $F = J + J(A-D)F$ and $F_{vv}=0$, we obtain
+\begin{equation}\label{eq:walk-dv}
+F = \bigl(I - J(A-D)\bigr)^{-1} J, \qquad
+d_v = \frac{\sum_w A_{vw} F_{w v^*}}{F_{v v^*}},
+\end{equation}
+where $F_{v v^*}$ has constant term $1$. Under the pair scaling $R$ of Lemma~\ref{lem:support}, $d_v$ scales by $r_v^2$ and $F_{ab}$ by $r_a^{-1} r_b^{-1}$. Hence every monomial of $d_v$ has two more incidences at $v$ than at $v^*$, and every nonconstant term of $F_{v v^*}$ has at least one incidence on \emph{each} side of $vv^*$. In a load-$\le 2$ term of $F_{ij}$, expanding~\eqref{eq:walk-dv} therefore uses only the constant term $1$ of $1/F_{v v^*}$, and every diagonal insertion $-d_v$ creates an excursion leaving $v$ and returning to $v$ by two off-matching edges, consuming both available incidences at $v$ and zero at $v^*$ (so the containing walk enters and leaves $v^*$ by two off-matching edges; two consecutive diagonal insertions at the same pair without intervening edges would exceed load $2$). Closing the main walk with the marked edge yields a root loop, and each insertion attaches a child loop by a link, forming a rooted connected tree of loops. Conversely, given any connected tree of loops rooted at the marked copy, the marked direction fixes the root traversal, and each child loop admits exactly $2$ traversals from its parent link; multiplying by $-1$ per diagonal insertion gives $(-2)^j$. Exponentiating $Z = \exp(L)$ partitions the labelled copies into unordered collections of connected trees of loops, cancelling orderings by the factorial denominator and proving~\eqref{eq:forest}.
+\end{proof}
+
+Now consider $Z$ under the specialization~\eqref{eq:spec} truncated at $s$-degree $m$. Because the matching cone is closed under addition, every monomial $x^u$ of $Z$ still obeys~\eqref{eq:gap-bound}. At $z$-exponent $4g$ (excess $2g$), every monomial therefore has $\max_i \rho_i \le 2$. Terms with all loads $\le 1$ are disjoint unions of one or two simple alternating cycles of total excess $2g$ (each single cycle has coefficient $+1$ in $L$, and two disjoint cycles have coefficient $+1$ in $\exp L$), so they count every perfect matching of cost $a_0+2g$ with exact weight $+1$ and degree $\le m$.
+
+Every remaining (spurious) nonzero monomial at excess $2g$ has at least one pair of load $2$. Letting $p\in M$ be its \emph{first} pair (in our fixed order on $M$) of load $2$, equation~\eqref{eq:gap-bound} forces $\sum_{N\ne M} \lambda_N = 2$, with all mass supported strictly on $\calN_p$ in~\eqref{eq:Np}! Hence the nonmatching edges of every spurious monomial attributed to $p$ lie inside the union of off-matching edges of $\calN_p$, and cross every cut of the two-exit tree $T_p$ at most \emph{four} times (counted with multiplicity, since the monomial is twice a convex combination of $\calN_p$).
+
+We compute the exact spurious contribution for each $p\in M$ in parallel on $T_p$ by rake-compress tree contraction ($\NC^3$):
+\begin{itemize}
+\item Each tree-edge state stores the multiset of at most $4$ crossing edge occurrences (with copy labels $1,2$ if multiplicity $2$), two partitions of the exposed ends (connectivity by ordinary connections/edges alone, and connectivity including links), the internalized degree $h\le m$, and the accumulated doubled excess (bounded by $4mW$). This gives $\poly(n)$ states per tree edge.
+\item At a leaf $q\in M$, enumerate all local wirings of Lemma~\ref{lem:forest}(2) requiring load $2$ at $q=p$, load $\le 1$ for $q < p$, and load $\le 2$ for $q > p$, weighting a link by $-2$.
+\item When merging adjacent tables, match crossing copy labels across children, unite their ends in both partitions, and \emph{reject} whenever two ends being joined are already connected using links yet disconnected without links (which would close a cycle containing a link; closing an ordinary loop is allowed). Restrict both partitions to the remaining exposed boundary.
+\item \emph{Exact integer scaling:} Whenever an off-matching edge $e$ of multiplicity $u_e\in\{1,2\}$ becomes internalized, notice that $2^{u_e}/u_e! = 2$ for \emph{both} $u_e=1$ and $u_e=2$! Multiplying the merged weight by $2$ for each distinct internalized edge scales every configuration of total degree $h$ by exactly $2^h / \prod_e u_e! \in \Z$, keeping every intermediate table entry an exact integer modulo $2^b$ (no fractions). At the root, multiply each degree-$h$ entry at empty boundary and doubled excess $4g$ by $2^{m-h}$ and sum over $h=1,\dots,m$, giving the exact integer $2^m S_p$, where $S_p$ is the total rational spurious weight attributed to $p$.
+\end{itemize}
+In parallel, compute the scaled unfiltered series $M_Z := (m!)^{m+1} Z \bmod s^{m+1} \bmod 2^b$ in $\NC^2$ via
+\[
+M_Z = \sum_{k=0}^m \frac{(m!)^{m+1-k}}{k!} (m! L)^k \pmod{s^{m+1}} \pmod{2^b},
+\]
+computing the powers $(m! L)^k$ ($0\le k\le m$) over $R_{m+1}$ by $\ceil{\log_2 m}$ repeated squarings (depth $O(\log^2 n)$). Let $U_Z := \sum_{h=1}^m [s^h z^{4g}] M_Z \pmod{2^b}$. Then the exact nonnegative integer number of perfect matchings of cost $a_0 + 2g$ satisfies
+\[
+2^m (m!)^{m+1} \cdot \#\{N : w(N) = a_0 + 2g\} \equiv 2^m U_Z - (m!)^{m+1} \sum_{p\in M} (2^m S_p) \pmod{2^b}.
+\]
+Checking bit-lengths: each $\|m! L\|_\infty \le m! m n^2 (8n)^m \le (8n^2)^{m+1}$, so every coefficient of $2^m M_Z$ has magnitude at most $2^m(m+1)(m!)^{m+1}(8n^2)^{m(m+1)} < 2^{2n^2\log_2(8n^2)} \ll 2^{100(n+2)^3 - 1} = 2^{b-1}$, and the total scaled configuration sum across all $p\in M$ is bounded by $m\cdot 2^m (m!)^{m+1} \cdot (6n^2)^m \ll 2^{b-1}$. Lifting the nonnegative residue modulo $2^b$ and dividing by $2^m (m!)^{m+1}$ via Proposition~\ref{prop:det-div}(2) yields the exact count at $a_0+2g$ in logspace-uniform $\NC^3$. This completes the proof of Theorem~\ref{thm:firstgap} and Theorem~\ref{thm:minmean}(3).
+
+\section{Computational Verification}\label{sec:verify}
+
+A standalone verification script \texttt{verify.py} (pure Python~3 standard library, deterministic fixed seeds, executing in under $12\,$s under \texttt{python3 -I -B -W error verify.py}) validates all algebraic identities, edge cases, Pfaffian-cancellation traps, and parallel constructions on finite graphs up to $26$ vertices against exact brute-force matching and cycle oracles:
+\begin{enumerate}[label=\textup{\arabic*.}]
+\item \emph{Coefficient and bit-length bounds:} Verified $B_h \le n^h 2^{h-1} C_{h-1} \le (8n)^h$ ($h\le 20$) and verified that $b=100(n+2)^3$ dominates $h L_h$, $\det$, and scaled $Z$ for all even $n\in[2, 200]$.
+\item \emph{Schulz--Newton $\NC^2$ solver and exact division:} Verified bit-for-bit equality modulo $2^b$ against the degree-by-degree recurrence of Lemma~\ref{lem:series-exist}, along with intermediate inverse and zero-diagonal invariants ($K F\equiv I$, $U V\equiv I$, $\diag(F)\equiv 0$), on $60$ random signed weighted graphs ($n\in\{4,6,8,10\}$), plus exact fixed-point Newton--Schulz division on boundary divisors.
+\item \emph{Multivariate odd-cut support and unit cycle coefficient:} Checked $80$ random graphs ($n\in\{4,6,8\}$, $590$ nonzero monomials, $395$ simple alternating cycles), confirming balance, $v(\delta S)\ge 0$ across every tight odd cut, and exact coefficient $+1$ on every simple alternating cycle.
+\item \emph{Uniqueness and opposite-Pfaffian-sign traps:} Checked all boundary cases ($n\in\{0,1,2,3,5\}$, empty edge set, $K_3\cup K_3$ with $0,1,2$ bridges, and $K_5\cup K_5$ with a bridge where $\det = 1$ despite $9$ matchings); crafted opposite-Pfaffian-sign traps on $K_4$ (nonnegative and negative weights), $K_6$, and $K_{3,3}$ where suboptimal candidates survive $\det A(z)$ with leading coefficient $+1$ and are rejected with $\mu < 0$; exhaustively checked all $32{,}835$ simple labelled unweighted graphs on $n\in\{0,2,4,6\}$ ($8{,}264$ unique, $24{,}571$ non-unique, including $57$ unweighted false-candidate traps caught by the series test); and tested $800$ random signed weighted graphs ($n\in\{4,6,8\}$) via the full $\NC^2$ pipeline ($13$ weighted Pfaffian-cancellation traps caught).
+\item \emph{Signed minimum-mean cycles and $26$-vertex Petersen subdivision:} Checked $240$ adversarial signed graphs ($n\in\{6,8\}$, including $37$ forced disjoint equal-mean negative-cycle traps and $26$ instances exhibiting negative coefficients in $L$), verifying $(\mu,d)$, shortest-minimizer count, and the reweighting~\eqref{eq:reweight}. On the $26$-vertex Petersen subdivision, confirmed $[s^{13} z^6]\sum_h h L_h = -104$ and $[s^{13} z^6]Z = -8$, and verified that shifting $(14,15)$ to weight $10$ recovers exact $(\mu,d) = (-9/5, 5)$ with count~$1$.
+\item \emph{Parallel search and closed endpoint DP (Section~\ref{sec:parallel}):} Verified the orientation minor identity~\eqref{eq:minor} ($435$ monomials, $131$ simple cycles), recursive parallel tight-cut decomposition against brute-force tight cuts ($230$ balanced splits, $360$ simultaneous disjoint residual contractions, $5$ overlapping maximal-shore cases including a $14$-vertex overlapping benchmark), UPM inverse path counts, closure formula~\eqref{eq:closure}, and balanced UPM interval trees ($80$ graphs, $188$ balanced splits), end-to-end parallel shortest minimum-mean cycle search via reweighting and Boolean tree DP ($38$ signed graphs), and exact closed endpoint counting at $a_0+2g$ via the integer-scaled DP ($126$ unique-minimum graphs, $62$ nonzero at $a_0+2g$, $115$ active corrections).
+\end{enumerate}
+These computational checks validate finite instances only; asymptotic logspace-uniform circuit complexity and general-order validity rest on the analytic proofs in Sections~\ref{sec:series}--\ref{sec:parallel}. No machine-checked formalization is claimed in this release.
+
+\section*{Author Contributions and AI Disclosure}
+
+Qian Peng and Peiwei Wu conceived the research program, formulated the algorithmic framework and proof strategy, reviewed the manuscript, and take full responsibility for its content. AI assistants (Antigravity and Codex) contributed to proof exploration, verification scripting, and manuscript preparation and editing.
+
+\begin{thebibliography}{99}
+\small
+\setlength{\itemsep}{4pt}
+
+\bibitem{aht07}
+M. Agrawal, T. M. Hoang, and T. Thierauf.
+The polynomially bounded perfect matching problem is in $\mathrm{NC}^2$.
+In \emph{STACS}, Lecture Notes in Computer Science 4393, 489--499, 2007.
+\doi{10.1007/978-3-540-70918-3_42}.
+
+\bibitem{av18}
+N. Anari and V. V. Vazirani.
+Planar graph perfect matching is in NC.
+In \emph{FOCS}, 492--501, 2018.
+\doi{10.1109/FOCS.2018.00054}.
+
+\bibitem{av19}
+N. Anari and V. V. Vazirani.
+Matching is as easy as the decision problem, in the NC model.
+\arx{1901.10387}.
+
+\bibitem{berkowitz84}
+S. J. Berkowitz.
+On computing the determinant in small parallel time using a small number of processors.
+\emph{Information Processing Letters} 18(3), 147--150, 1984.
+\doi{10.1016/0020-0190(84)90018-8}.
+
+\bibitem{cggrt26}
+A. Chatterjee, S. Ghosh, R. Gurjar, R. Raj, and T. Thierauf.
+Bipartite matching is in NC.
+\href{https://eccc.weizmann.ac.il/report/2026/100/}{Electronic Colloquium on Computational Complexity, TR26-100}, 2026.
+
+\bibitem{edmonds65poly}
+J. Edmonds.
+Maximum matching and a polyhedron with $0,1$-vertices.
+\emph{Journal of Research of the National Bureau of Standards, Section B} 69B(1--2), 125--130, 1965.
+\doi{10.6028/jres.069B.013}.
+
+\bibitem{gk87}
+D. Yu. Grigoriev and M. Karpinski.
+The matching problem for bipartite graphs with polynomially bounded permanents is in NC.
+In \emph{FOCS}, 166--172, 1987.
+\doi{10.1109/SFCS.1987.56}.
+
+\bibitem{hoang10}
+T. M. Hoang.
+On the matching problem for special graph classes.
+In \emph{CCC}, 139--150, 2010.
+\doi{10.1109/CCC.2010.21}.
+
+\bibitem{hmt06}
+T. M. Hoang, M. Mahajan, and T. Thierauf.
+On the bipartite unique perfect matching problem.
+In \emph{ICALP}, Lecture Notes in Computer Science 4051, 453--464, 2006.
+\doi{10.1007/11786986_40}.
+
+\bibitem{ks26}
+S. Kopparty and S. Saraf.
+On the CGGRT criterion for detecting bipartite perfect matchings in NC.
+\href{https://eccc.weizmann.ac.il/report/2026/119/}{Electronic Colloquium on Computational Complexity, TR26-119}, 2026.
+
+\bibitem{kotzig59}
+A. Kotzig.
+On the theory of finite graphs with a linear factor I--III.
+\emph{Matematicko-fyzik\'alny \v{c}asopis} 9, 73--91, 136--159, 1959; 10, 205--215, 1960.
+
+\bibitem{kvv85}
+D. Kozen, U. V. Vazirani, and V. V. Vazirani.
+NC algorithms for comparability graphs, interval graphs, and testing for unique perfect matching.
+In \emph{FSTTCS}, Lecture Notes in Computer Science 206, 496--503, 1985.
+\doi{10.1007/3-540-16042-6_29}.
+
+\bibitem{mr89}
+G. L. Miller and J. H. Reif.
+Parallel tree contraction part~1: fundamentals.
+\emph{Advances in Computing Research} 5, 47--72, 1989.
+
+\bibitem{nguyen19}
+L. T. D. Nguy\~{\^e}n.
+Constrained path-finding and structure from acyclicity.
+\arx{1901.07028}.
+
+\bibitem{nguyen20}
+L. T. D. Nguy\~{\^e}n.
+Unique perfect matchings, forbidden transitions and proof nets for linear logic with Mix.
+\emph{Logical Methods in Computer Science} 16(1), Paper 27, 2020.
+\doi{10.23638/LMCS-16(1:27)2020}.
+
+\bibitem{pw26}
+Q. Peng and P. Wu.
+General perfect matching in quasi-$\mathrm{NC}^2$: Exact counting of shortest augmenting paths in NC and deterministic $\mathrm{NC}^3$ search for one path.
+Preprint, Zenodo, December 2026.
+\doi{10.5281/zenodo.25542094}.
+
+\bibitem{rv89}
+M. O. Rabin and V. V. Vazirani.
+Maximum matchings in general graphs through randomization.
+\emph{Journal of Algorithms} 10(4), 557--567, 1989.
+\doi{10.1016/0196-6774(89)90005-9}.
+
+\bibitem{st17}
+O. Svensson and J. Tarnawski.
+The matching problem in general graphs is in quasi-NC.
+In \emph{FOCS}, 696--707, 2017.
+\doi{10.1109/FOCS.2017.70}.
+
+\end{thebibliography}
+\end{document}
