@@ -1,7 +1,11 @@
 {
-  "title": "Deterministic NC Algorithms for Weighted Unique Perfect Matching and Signed Minimum-Mean Alternating Cycles",
+  "title": "Testing and Finding Unique Minimum-Cost Perfect Matchings in Deterministic NC²",
   "upload_type": "publication",
   "publication_type": "preprint",
+  "version": "2.0.0",
+  "publication_date": "2026-12-25",
+  "access_right": "open",
+  "license": "CC-BY-4.0",
   "creators": [
     {
       "name": "Peng, Qian",
@@ -14,10 +18,7 @@
       "affiliations": []
     }
   ],
-  "publication_date": "2026-12-23",
-  "publisher": "Zenodo",
-  "version": "1.1.0",
-  "description": "<p>We give deterministic logspace-uniform parallel algorithms for unpromised weighted unique perfect matching and signed minimum-mean alternating cycles in general undirected graphs with arbitrary polynomially bounded signed integer edge costs.</p><p>Given a general graph and edge weights within a fixed polynomial envelope, with no matching supplied and no uniqueness promise, a deterministic logspace-uniform NC² algorithm decides whether there is a unique minimum-cost perfect matching and returns it on yes instances. Extending the weighted lowest-degree determinant and edge-deletion paradigm of Hoang, Mahajan, and Thierauf (ICALP 2006) beyond bipartite graphs, the algorithm extracts a candidate from skew-adjacency determinants and certifies it against opposite-Pfaffian-sign cancellation using a general-graph signed alternating-cycle test. Given any graph, arbitrary polynomially bounded signed edge costs, and a perfect matching M, a deterministic logspace-uniform NC² algorithm decides whether an M-alternating cycle exists, computes the exact minimum cost change per changed pair μ, the minimum pair length d among minimum-mean simple cycles, and the exact number of shortest minimizers, thereby deciding optimality and unique optimality of M; a deterministic logspace-uniform NC³ algorithm constructs one shortest minimum-mean simple M-alternating cycle whenever one exists.</p><p>The core algebraic engine solves K = J - A + D for a formal diagonal matrix D such that (K⁻¹)ᵢᵢ = 0. By an odd-cut Schur complement argument, the scalar series L = -½ log(det K / det J) obeys every tight odd-cut inequality of Edmonds' perfect matching polytope, places every monomial direction inside the tangent cone of the matching polytope at M, and assigns exact unit coefficient +1 to every simple M-alternating cycle. Division-free Schulz–Newton iteration modulo 2ᵇ with quadratic inverse maintenance evaluates F mod sᵐ and the integer-coefficient series h Lₕ (1 ≤ h ≤ n/2) in logspace-uniform NC², without blossom-contraction isolation or bipartite matching oracles.</p><p>Alongside Shevtsov's path-consistency NC² algorithm for unweighted unique perfect matching (Zenodo 10.5281/zenodo.24951009), specializing to zero costs yields an independent elementary algebraic proof that unpromised unweighted UniquePM and MLL+Mix proof-net correctness (MixCorr, via Nguyễn's local RB-graph reduction) lie in logspace-uniform NC². Moreover, for any uniquely optimal weighted instance (certified in NC²), the exact counts of perfect matchings of every cost in [a₀, a₀ + 2g) are computable in NC², and the exact count at the closed endpoint a₀ + 2g together with a witness matching of cost a₀ + g are computable in deterministic logspace-uniform NC³ via 2×2 orientation minors, parallel tight-cut contraction with an explicit projected-face gluing invariant, balanced interval trees on unique-perfect-matching quotients, and parallel tree contraction.</p><p><strong>Version 1.1.0 mathematical refinements:</strong> corrects the accumulated doubled-excess convention (∑ cₑ = 2g) in the NC³ witness-recovery DP, supplies the complete retained-edge direct unit flow and formal projected-face gluing invariant (Lemma 5.3) with 6-vertex illustrations, fixes the Jacobian inverse identity U(F)⁻¹ = -(I - J(U(F)+J))⁻¹J, expands the load-≤2 loop-link forest bijection and exact integer prefactor schedule for the closed endpoint count, updates historical attributions and bibliographic citations (including Shevtsov 2026, Hoang–Mahajan–Thierauf 2006, Mulmuley–Vazirani–Vazirani 1987, and Nguyễn LMCS 2020 Corollary 3.7 / Theorem 4.5), and extends the standalone verification script while separating direct modular algebraic tests from enumeration-assisted finite simulations.</p>",
+  "description": "<p>We give deterministic logspace-uniform parallel algorithms for unpromised weighted unique perfect matching, signed minimum-mean alternating cycles, near-optimal matching counting, and polynomially bounded optimal-matching listing in simple undirected graphs with arbitrary polynomially bounded signed integer edge costs.</p><p>Without a supplied matching or uniqueness promise, a deterministic logspace-uniform NC<sup>2</sup> algorithm decides whether a unique minimum-cost perfect matching exists and outputs it on yes instances. Given a perfect matching M, a deterministic logspace-uniform NC<sup>2</sup> algorithm decides whether an M-alternating cycle exists and computes the exact minimum mean cost change, minimum shortest cycle pair length, and multiplicity of shortest minimizers, while an NC<sup>3</sup> algorithm constructs one shortest minimum-mean simple M-alternating cycle. For a unique optimum of cost a<sub>0</sub> and finite gap g, exact matching counts for all costs in [a<sub>0</sub>, a<sub>0</sub> + 2g) are computed in NC<sup>2</sup>, and both the closed-endpoint count at a<sub>0</sub> + 2g and a witness matching of cost a<sub>0</sub> + g are computed in NC<sup>3</sup>.</p><p><strong>Expanded December 25, 2026 (Theorem 4):</strong> extends the algebraic framework to deterministic logspace-uniform NC<sup>2</sup> listing and exact low-cost-layer counting whenever the number of optimal matchings (or matchings up to a prescribed cutoff) lies between one and a prescribed polynomial bound B. The core algebraic lemmas from the earlier version are formalized in the companion Lean 4 archive (UniqueMatchingNC_25547090_P0Fixed_V2_4K_verified.tar.gz); Theorem 4 and the full uniform circuit constructions are proved analytically with companion verification script verify.py.</p>",
   "keywords": [
     "unique perfect matching",
     "minimum-mean alternating cycle",
@@ -27,8 +28,5 @@
     "perfect matching polytope",
     "Schur complement",
     "proof nets"
-  ],
-  "access_right": "open",
-  "license": "MIT",
-  "language": "eng"
+  ]
 }
